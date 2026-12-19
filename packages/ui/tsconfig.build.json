@@ -1,0 +1,5 @@
+{
+  "extends": "@itla/shared-config/tsconfig/library.json",
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

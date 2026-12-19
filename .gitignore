@@ -1,0 +1,45 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# environment — never commit real secrets
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Prisma generated client
+apps/api/src/generated/
+
+# Blender: autosaves/backups and generated artefacts
+*.blend1
+*.blend2
+blender/exports/_diagnostics/
+blender/**/__pycache__/
+*.pyc
+
+# Large source material stays out of git until Git LFS / external storage is set up
+blender/references/**
+!blender/references/README.md
+blender/textures/source/**
+
+# local reports
+reports/

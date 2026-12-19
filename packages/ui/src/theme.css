@@ -1,0 +1,49 @@
+/*
+ * IT LIVE ACADEMY 3D — design tokens (Tailwind CSS v4 @theme).
+ * PROVISIONAL palette: neutral technology look until the academy's official brand guidelines are supplied.
+ * Contrast pairs are chosen to meet WCAG 2.2 AA (see docs/DESIGN_SYSTEM.md §3). Keep in sync with src/tokens.ts
+ * (enforced by tokens.test.ts).
+ */
+@theme {
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+  --color-accent-500: #06b6d4;
+
+  --color-surface-0: #0b1020;
+  --color-surface-1: #121a2e;
+  --color-surface-2: #1b2540;
+  --color-on-surface: #f1f5f9;
+  --color-on-surface-muted: #a8b3c7;
+
+  --color-success-500: #16a34a;
+  --color-warning-500: #d97706;
+  --color-danger-500: #dc2626;
+  --color-focus-ring: #fbbf24;
+
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+
+  --radius-control: 0.5rem;
+  --radius-panel: 1rem;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-normal: 220ms;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

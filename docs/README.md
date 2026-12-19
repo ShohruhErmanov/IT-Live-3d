@@ -1,0 +1,71 @@
+# Documentation Index — IT LIVE ACADEMY 3D
+
+Start with [ARCHITECTURE_OVERVIEW](ARCHITECTURE_OVERVIEW.md), then the area you work on.
+
+## Foundation
+
+| Document                                                    | Contents                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [ARCHITECTURE_OVERVIEW](ARCHITECTURE_OVERVIEW.md)           | System context, building blocks, key decisions, Phase 01 boundary         |
+| [ENVIRONMENT_AUDIT](ENVIRONMENT_AUDIT.md)                   | Verified tool versions, Blender/MCP status, risks                         |
+| [REPOSITORY_STRUCTURE](REPOSITORY_STRUCTURE.md)             | Folders, dependency boundaries, ownership, conventions                    |
+| [TECH_STACK](TECH_STACK.md)                                 | Technologies, versions, alternatives, compatibility matrix, storage split |
+| [DEVELOPMENT_ROADMAP](DEVELOPMENT_ROADMAP.md)               | Phases 01–08: objectives, tasks, risks, acceptance                        |
+| [PHASE_01_COMPLETION_REPORT](PHASE_01_COMPLETION_REPORT.md) | What was done and verified, blockers, Phase 02 prerequisites              |
+
+## Frontend & 3D runtime
+
+[FRONTEND_ARCHITECTURE](FRONTEND_ARCHITECTURE.md) · [FRONTEND_ROUTES](FRONTEND_ROUTES.md) ·
+[FRONTEND_STATE](FRONTEND_STATE.md) · [FRONTEND_COMPONENTS](FRONTEND_COMPONENTS.md) · [DESIGN_SYSTEM](DESIGN_SYSTEM.md) ·
+[THREE_JS_ARCHITECTURE](THREE_JS_ARCHITECTURE.md) · [SCENE_MANAGEMENT](SCENE_MANAGEMENT.md) ·
+[PERFORMANCE_STRATEGY](PERFORMANCE_STRATEGY.md)
+
+## Blender & assets
+
+[BLENDER_PIPELINE](BLENDER_PIPELINE.md) · [BLENDER_SCENE_STANDARDS](BLENDER_SCENE_STANDARDS.md) ·
+[BLENDER_CHARACTER_PIPELINE](BLENDER_CHARACTER_PIPELINE.md) · [3D_ASSET_GUIDELINES](3D_ASSET_GUIDELINES.md) ·
+[GLB_EXPORT_STANDARDS](GLB_EXPORT_STANDARDS.md)
+
+## AI salesperson
+
+[AI_ARCHITECTURE](AI_ARCHITECTURE.md) · [AI_SALESPERSON_BEHAVIOR](AI_SALESPERSON_BEHAVIOR.md) ·
+[AI_KNOWLEDGE_BASE](AI_KNOWLEDGE_BASE.md) · [AI_CHARACTER_INTEGRATION](AI_CHARACTER_INTEGRATION.md)
+
+## Backend, data, security
+
+[BACKEND_ARCHITECTURE](BACKEND_ARCHITECTURE.md) · [API_CONTRACT](API_CONTRACT.md) · [DATABASE_SCHEMA](DATABASE_SCHEMA.md) ·
+[SECURITY_ARCHITECTURE](SECURITY_ARCHITECTURE.md) · [ADMIN_ARCHITECTURE](ADMIN_ARCHITECTURE.md)
+
+## Product & UX
+
+[USER_JOURNEY](USER_JOURNEY.md) · [UX_FLOWS](UX_FLOWS.md) · [COURSE_RECOMMENDATION_FLOW](COURSE_RECOMMENDATION_FLOW.md)
+
+## Quality
+
+[TESTING_STRATEGY](TESTING_STRATEGY.md) · [PERFORMANCE_STRATEGY](PERFORMANCE_STRATEGY.md)
+
+## Architectural Decision Records (`adr/`)
+
+| ADR                                                   | Decision                                                      |
+| ----------------------------------------------------- | ------------------------------------------------------------- |
+| [001](adr/ADR-001-monorepo-strategy.md)               | pnpm-workspace monorepo                                       |
+| [002](adr/ADR-002-frontend-architecture.md)           | React + Vite SPA, feature modules, Zustand + TanStack Query   |
+| [003](adr/ADR-003-3d-rendering-technology.md)         | three.js via R3F, imperative managers                         |
+| [004](adr/ADR-004-blender-production-pipeline.md)     | Script-driven Blender 4.5 LTS pipeline; MCP non-authoritative |
+| [005](adr/ADR-005-glb-asset-delivery.md)              | Per-room GLB, Meshopt + KTX2, tiers, hashed CDN URLs          |
+| [006](adr/ADR-006-backend-framework.md)               | NestJS modular monolith, zod validation                       |
+| [007](adr/ADR-007-database-selection.md)              | PostgreSQL + Prisma                                           |
+| [008](adr/ADR-008-ai-provider-abstraction.md)         | Provider ports/adapters, validated action contract            |
+| [009](adr/ADR-009-voice-architecture.md)              | Push-to-talk, server-side STT/TTS adapters                    |
+| [010](adr/ADR-010-character-animation-integration.md) | Armature + morph targets, enum clip ids                       |
+| [011](adr/ADR-011-asset-storage.md)                   | Object storage + CDN, metadata in PostgreSQL, Redis deferred  |
+| [012](adr/ADR-012-performance-strategy.md)            | Tiered budgets as code, adaptive quality, 2D fallback         |
+
+ADRs are append-only: to change a decision, add a new ADR that supersedes the old one.
+
+## Documentation rules
+
+1. Code is the source of truth for contracts (`@itla/shared-types`), scenes (`@itla/scene-config`) and data
+   (`schema.prisma`); documents explain them and must be updated in the same change.
+2. Assumptions are labelled **provisional**; nothing about the real academy is invented.
+3. A check is "passed" only if it was executed and passed.

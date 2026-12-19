@@ -1,0 +1,42 @@
+{
+  "name": "it-live-academy-3d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IT LIVE ACADEMY 3D — interactive virtual academy and AI sales experience (monorepo root)",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "type": "module",
+  "scripts": {
+    "build:packages": "pnpm --filter \"./packages/**\" -r run build",
+    "build": "pnpm -r run build",
+    "dev:web": "pnpm --filter @itla/web dev",
+    "dev:admin": "pnpm --filter @itla/admin dev",
+    "dev:api": "pnpm build:packages && pnpm --filter @itla/api dev",
+    "typecheck": "pnpm build:packages && pnpm -r run typecheck",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm build:packages && vitest run",
+    "validate:structure": "node scripts/validate-structure.mjs",
+    "validate:env": "node scripts/validate-env.mjs",
+    "validate:prisma": "pnpm --filter @itla/api run prisma:validate",
+    "blender:diagnose": "node scripts/blender-diagnose.mjs",
+    "validate:glb": "node scripts/validate-glb.mjs",
+    "smoke:api": "node scripts/smoke-api.mjs",
+    "check": "pnpm validate:structure && pnpm validate:env && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm validate:prisma && pnpm --filter @itla/api build && pnpm smoke:api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "~5.1.2"
+  }
+}

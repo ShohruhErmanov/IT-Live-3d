@@ -1,0 +1,494 @@
+// IT LIVE ACADEMY 3D — initial data model (Phase 01 design, see docs/DATABASE_SCHEMA.md).
+// No migrations have been applied yet. Fields marked [PII] contain personal information and follow the protection
+// rules in docs/SECURITY_ARCHITECTURE.md §6. Localized content is stored as JSONB {uz, ru, en} validated by
+// LocalizedTextSchema (@itla/shared-types) at the API boundary.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Staff & access control
+// ---------------------------------------------------------------------------
+
+enum StaffRole {
+  OWNER
+  ADMIN
+  CONTENT_MANAGER
+  SALES_MANAGER
+  VIEWER
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique // [PII] staff work e-mail
+  displayName  String // [PII]
+  passwordHash String // argon2id; never returned by the API
+  role         StaffRole @default(VIEWER)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  assignedLeads    Lead[]              @relation("LeadAssignee")
+  handledBookings  Booking[]           @relation("BookingHandler")
+  knowledgeChanges KnowledgeDocument[] @relation("KnowledgeApprover")
+  auditLogs        AuditLog[]
+
+  @@map("users")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String // e.g. "course.publish", "lead.export"
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Academy content (admin-managed, nothing is seeded with invented data)
+// ---------------------------------------------------------------------------
+
+enum PublicationStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AudienceType {
+  CHILD
+  TEEN
+  ADULT
+}
+
+model Course {
+  id                String            @id @default(uuid()) @db.Uuid
+  slug              String            @unique
+  status            PublicationStatus @default(DRAFT)
+  title             Json // LocalizedText
+  summary           Json // LocalizedText
+  description       Json // LocalizedText
+  learningOutcomes  Json // LocalizedText[] — what the student will learn
+  prerequisites     Json? // LocalizedText
+  audiences         AudienceType[]
+  // Interest tags maintained by staff (e.g. "games", "security"); drive the recommender (COURSE_RECOMMENDATION_FLOW).
+  tags              String[]
+  minAge            Int?
+  maxAge            Int?
+  durationWeeks     Int?
+  lessonsPerWeek    Int?
+  lessonMinutes     Int?
+  // Price is stored in minor units of the configured currency. It is only shown when status = PUBLISHED and
+  // priceVisible = true. No price is ever invented: null means "ask an administrator".
+  priceMinor        Int?
+  currency          String?           @db.Char(3)
+  priceVisible      Boolean           @default(false)
+  scheduleNote      Json? // LocalizedText, free-form schedule supplied by the academy
+  trialLessonPolicy Json? // LocalizedText
+  evaluationMethod  Json? // LocalizedText — how progress is evaluated
+  sortOrder         Int               @default(0)
+  publishedAt       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  modules     CourseModule[]
+  instructors CourseInstructor[]
+  lessons     Lesson[]
+  projects    StudentProject[]
+  bookings    Booking[]
+  rooms       Room[]
+
+  @@index([status, sortOrder])
+  @@map("courses")
+}
+
+model CourseModule {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @db.Uuid
+  position    Int
+  title       Json // LocalizedText
+  description Json? // LocalizedText
+  skills      Json? // LocalizedText[]
+  projectIdea Json? // LocalizedText — project created in this module
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, position])
+  @@map("course_modules")
+}
+
+model Instructor {
+  id            String            @id @default(uuid()) @db.Uuid
+  status        PublicationStatus @default(DRAFT)
+  fullName      String // [PII] public only with documented consent
+  bio           Json? // LocalizedText — supplied and approved by the academy
+  photoAssetKey String?
+  consentAt     DateTime? // consent to be shown publicly; required before PUBLISHED
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  courses CourseInstructor[]
+
+  @@map("instructors")
+}
+
+model CourseInstructor {
+  courseId     String @db.Uuid
+  instructorId String @db.Uuid
+
+  course     Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  instructor Instructor @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, instructorId])
+  @@map("course_instructors")
+}
+
+model Room {
+  id          String   @id @default(uuid()) @db.Uuid
+  // Must match a SceneId from @itla/shared-types (e.g. "frontend-lab").
+  sceneId     String   @unique
+  title       Json // LocalizedText
+  description Json? // LocalizedText
+  courseId    String?  @db.Uuid // primary course shown in this room
+  isEnabled   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course  Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  assets  RoomAsset[]
+  lessons Lesson[]
+
+  @@map("rooms")
+}
+
+enum AssetKind {
+  SCENE_GLB
+  PROP_GLB
+  CHARACTER_GLB
+  TEXTURE_KTX2
+  ENVIRONMENT_HDR
+  VIDEO
+  IMAGE
+  AUDIO
+}
+
+enum QualityTier {
+  DESKTOP
+  MOBILE
+  ALL
+}
+
+model RoomAsset {
+  id          String      @id @default(uuid()) @db.Uuid
+  roomId      String?     @db.Uuid // null = shared asset (e.g. salesperson character)
+  key         String // logical key, e.g. "scenes/reception/reception"
+  kind        AssetKind
+  tier        QualityTier @default(ALL)
+  version     Int
+  storageKey  String      @unique // content-hashed object key in S3-compatible storage
+  contentHash String // sha256 of the file
+  byteSize    Int
+  metadata    Json? // triangles, draw calls, texture memory measured by the validation pipeline
+  isActive    Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+
+  room Room? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@unique([key, tier, version])
+  @@index([key, tier, isActive])
+  @@map("room_assets")
+}
+
+model Lesson {
+  id               String            @id @default(uuid()) @db.Uuid
+  courseId         String            @db.Uuid
+  roomId           String?           @db.Uuid
+  status           PublicationStatus @default(DRAFT)
+  title            Json // LocalizedText
+  description      Json? // LocalizedText
+  videoAssetKey    String? // object key of a real lesson recording
+  durationSeconds  Int?
+  // Recordings may show minors: publishing requires recorded consent from guardians (handled outside the system).
+  consentConfirmed Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  room   Room?  @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@index([courseId, status])
+  @@map("lessons")
+}
+
+model StudentProject {
+  id                  String            @id @default(uuid()) @db.Uuid
+  courseId            String?           @db.Uuid
+  status              PublicationStatus @default(DRAFT)
+  title               Json // LocalizedText
+  description         Json? // LocalizedText
+  // Display name exactly as approved for publication (e.g. first name + initial). [PII]
+  authorDisplayName   String?
+  authorAgeAtCreation Int?
+  mediaAssetKeys      String[]
+  externalUrl         String?
+  consentConfirmed    Boolean           @default(false)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  course Course? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("student_projects")
+}
+
+// ---------------------------------------------------------------------------
+// AI knowledge base — only APPROVED documents are retrievable by the assistant
+// ---------------------------------------------------------------------------
+
+enum KnowledgeStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  RETIRED
+}
+
+model KnowledgeDocument {
+  id           String          @id @default(uuid()) @db.Uuid
+  topic        String // e.g. "courses.frontend.pricing", "policy.trial-lesson"
+  locale       String          @db.VarChar(2)
+  version      Int
+  status       KnowledgeStatus @default(DRAFT)
+  content      String // plain text / markdown written by staff — treated as untrusted data by the LLM layer
+  approvedById String?         @db.Uuid
+  approvedAt   DateTime?
+  validUntil   DateTime? // stale knowledge is excluded from retrieval
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  approvedBy User? @relation("KnowledgeApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@unique([topic, locale, version])
+  @@index([status, locale])
+  @@map("knowledge_documents")
+}
+
+// ---------------------------------------------------------------------------
+// Visitors (anonymous by default)
+// ---------------------------------------------------------------------------
+
+enum VisitorType {
+  PARENT
+  STUDENT
+  OTHER
+  UNKNOWN
+}
+
+enum DeviceClass {
+  DESKTOP
+  MOBILE
+  TABLET
+}
+
+model Visitor {
+  id          String      @id @default(uuid()) @db.Uuid
+  // Random anonymous id stored in a first-party cookie; not linked to any identity unless a lead is created.
+  anonymousId String      @unique
+  visitorType VisitorType @default(UNKNOWN)
+  locale      String      @db.VarChar(2)
+  firstSeenAt DateTime    @default(now())
+  lastSeenAt  DateTime    @default(now())
+  expiresAt   DateTime // retention deadline (RETENTION_ANON_SESSION_DAYS)
+
+  sessions      VisitorSession[]
+  conversations Conversation[]
+  leads         Lead[]
+  bookings      Booking[]
+
+  @@index([expiresAt])
+  @@map("visitors")
+}
+
+model VisitorSession {
+  id            String      @id @default(uuid()) @db.Uuid
+  visitorId     String      @db.Uuid
+  deviceClass   DeviceClass
+  qualityTier   QualityTier
+  startedAt     DateTime    @default(now())
+  endedAt       DateTime?
+  // No IP address or full user agent is stored. Coarse values only.
+  browserFamily String?
+
+  visitor Visitor          @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  events  AnalyticsEvent[]
+
+  @@index([visitorId, startedAt])
+  @@map("visitor_sessions")
+}
+
+model AnalyticsEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  sessionId  String   @db.Uuid
+  name       String // whitelisted event name, e.g. "scene_entered", "course_viewed"
+  sceneId    String?
+  properties Json? // validated per event name; must not contain PII
+  occurredAt DateTime @default(now())
+
+  session VisitorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([name, occurredAt])
+  @@index([sessionId])
+  @@map("analytics_events")
+}
+
+// ---------------------------------------------------------------------------
+// Conversations with the AI salesperson
+// ---------------------------------------------------------------------------
+
+enum ConversationStatus {
+  ACTIVE
+  HANDED_OFF
+  CLOSED
+}
+
+enum MessageRole {
+  VISITOR
+  ASSISTANT
+  STAFF
+  SYSTEM
+}
+
+model Conversation {
+  id        String             @id @default(uuid()) @db.Uuid
+  visitorId String             @db.Uuid
+  locale    String             @db.VarChar(2)
+  status    ConversationStatus @default(ACTIVE)
+  // Structured, non-identifying needs assessment (child age band, interests, goals) used for recommendations.
+  context   Json?
+  startedAt DateTime           @default(now())
+  endedAt   DateTime?
+  expiresAt DateTime // RETENTION_CONVERSATION_DAYS
+
+  visitor  Visitor   @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  messages Message[]
+  leads    Lead[]
+
+  @@index([visitorId])
+  @@index([expiresAt])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @db.Uuid
+  role           MessageRole
+  // Visitor text may contain PII typed voluntarily; it is redacted before analytics use and deleted on expiry. [PII?]
+  text           String
+  // Validated AssistantAction[] actually delivered (assistant messages only).
+  actions        Json?
+  grounding      String? // grounded | partial | unknown
+  sources        Json? // KnowledgeSourceRef[]
+  provider       String? // adapter id + model, for audit/cost (never the API key)
+  latencyMs      Int?
+  createdAt      DateTime    @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+// ---------------------------------------------------------------------------
+// Leads and trial-lesson bookings (personal data — explicit consent required)
+// ---------------------------------------------------------------------------
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum LeadSource {
+  ASSISTANT_HANDOFF
+  BOOKING_FORM
+  CONTACT_FORM
+}
+
+model Lead {
+  id              String     @id @default(uuid()) @db.Uuid
+  visitorId       String?    @db.Uuid
+  conversationId  String?    @db.Uuid
+  source          LeadSource
+  status          LeadStatus @default(NEW)
+  contactName     String // [PII]
+  phone           String? // [PII] E.164
+  email           String? // [PII]
+  preferredLocale String     @db.VarChar(2)
+  note            String? // [PII?] free text from visitor
+  consentText     String // exact consent wording version shown to the visitor
+  consentAt       DateTime
+  assigneeId      String?    @db.Uuid
+  expiresAt       DateTime // RETENTION_LEAD_DAYS, extended only on conversion
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  visitor      Visitor?      @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  assignee     User?         @relation("LeadAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  bookings     Booking[]
+
+  @@index([status, createdAt])
+  @@index([expiresAt])
+  @@map("leads")
+}
+
+enum BookingStatus {
+  REQUESTED
+  CONFIRMED
+  RESCHEDULED
+  CANCELLED
+  ATTENDED
+  NO_SHOW
+}
+
+model Booking {
+  id             String        @id @default(uuid()) @db.Uuid
+  leadId         String        @db.Uuid
+  visitorId      String?       @db.Uuid
+  courseId       String?       @db.Uuid
+  status         BookingStatus @default(REQUESTED)
+  // Child data is minimised to an age (no name/date of birth needed to request a trial lesson). [PII]
+  studentAge     Int?
+  preferredSlots Json? // visitor-provided preferences; real slots are confirmed by an administrator
+  confirmedAt    DateTime?
+  scheduledFor   DateTime?
+  handledById    String?       @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  visitor   Visitor? @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+  course    Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  handledBy User?    @relation("BookingHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("bookings")
+}

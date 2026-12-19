@@ -1,0 +1,28 @@
+{
+  "name": "@itla/scene-config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Declarative registry of 3D scenes: entry/exit points, cameras, lighting, loading strategy and budgets.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@itla/shared-types": "workspace:*",
+    "zod": "^4.6"
+  },
+  "devDependencies": {
+    "@itla/shared-config": "workspace:*"
+  }
+}

@@ -1,0 +1,26 @@
+* text=auto eol=lf
+
+# Windows scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 3D and media assets are binary (track with Git LFS once the asset volume grows — see docs/BLENDER_PIPELINE.md)
+*.blend  binary
+*.blend1 binary
+*.glb    binary
+*.gltf   text
+*.bin    binary
+*.fbx    binary
+*.ktx2   binary
+*.hdr    binary
+*.exr    binary
+*.png    binary
+*.jpg    binary
+*.jpeg   binary
+*.webp   binary
+*.mp4    binary
+*.webm   binary
+*.wav    binary
+*.mp3    binary
+*.ogg    binary

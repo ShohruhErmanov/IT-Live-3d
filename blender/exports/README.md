@@ -1,0 +1,4 @@
+# blender/exports
+
+Raw GLB exports from Blender before optimization (`gltf-transform`, Phase 02) and upload. Everything here is reproducible
+from `.blend` + scripts. `_diagnostics/` contains the output of `pnpm blender:diagnose` and is git-ignored.

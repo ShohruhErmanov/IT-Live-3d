@@ -1,0 +1,27 @@
+{
+  "name": "@itla/admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Staff dashboard (CMS). Phase 01: entry point only — features are built in Phase 06 (docs/ADMIN_ARCHITECTURE.md).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@itla/ui": "workspace:*",
+    "react": "~19.3.1",
+    "react-dom": "~19.3.1"
+  },
+  "devDependencies": {
+    "@itla/shared-config": "workspace:*",
+    "@tailwindcss/vite": "^4.3",
+    "@types/react": "~19.3",
+    "@types/react-dom": "~19.3",
+    "@vitejs/plugin-react": "^6",
+    "tailwindcss": "^4.3",
+    "vite": "^8.4"
+  }
+}

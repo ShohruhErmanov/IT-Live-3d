@@ -1,0 +1,5 @@
+{
+  "extends": "@itla/shared-config/tsconfig/nest-app.json",
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "src/generated"]
+}
