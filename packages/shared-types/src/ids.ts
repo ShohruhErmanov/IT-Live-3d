@@ -1,19 +1,10 @@
 import { z } from 'zod';
 
 /**
- * Stable identifiers for 3D scenes. They are part of the public contract between the AI action layer,
- * the scene registry (`@itla/scene-config`) and the database (`Room.sceneId`). Renaming one is a breaking change.
+ * Stable identifiers for 3D scenes: the places of the real academy that photos document. They are part of the public
+ * contract between the AI action layer, the scene registry (`@itla/scene-config`) and the database (`Room.sceneId`). Renaming one is a breaking change.
  */
-export const SCENE_IDS = [
-  'academy-exterior',
-  'reception',
-  'frontend-lab',
-  'backend-lab',
-  'cybersecurity-lab',
-  'project-gallery',
-  'consultation-room',
-  'student-zone',
-] as const;
+export const SCENE_IDS = ['academy-exterior', 'staircase', 'hall', 'study-room', 'kitchen'] as const;
 export const SceneIdSchema = z.enum(SCENE_IDS);
 export type SceneId = z.infer<typeof SceneIdSchema>;
 

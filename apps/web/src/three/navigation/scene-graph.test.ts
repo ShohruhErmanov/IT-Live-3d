@@ -10,12 +10,12 @@ import {
 
 describe('scene graph', () => {
   it('starts at a valid entry point', () => {
-    expect(getEntryPoint(INITIAL_LOCATION).id).toBe('main-entrance');
+    expect(getEntryPoint(INITIAL_LOCATION).id).toBe('street');
   });
 
   it('resolves exits to valid entry points in the target scene', () => {
-    const target = resolveExit('reception', 'door-frontend-lab');
-    expect(target).toEqual({ sceneId: 'frontend-lab', entryPointId: 'from-reception' });
+    const target = resolveExit('hall', 'door-study-room');
+    expect(target).toEqual({ sceneId: 'study-room', entryPointId: 'from-hall' });
     expect(() => getEntryPoint(target)).not.toThrow();
   });
 
@@ -23,15 +23,16 @@ describe('scene graph', () => {
     for (const id of SCENE_IDS) expect(allScenesReachableFrom(id)).toBe(true);
   });
 
-  it('routes between labs go through reception', () => {
-    expect(findRoute('frontend-lab', 'cybersecurity-lab')).toEqual([
-      'frontend-lab',
-      'reception',
-      'cybersecurity-lab',
+  it('routes from the street to a room pass the stairs and the hall', () => {
+    expect(findRoute('academy-exterior', 'kitchen')).toEqual([
+      'academy-exterior',
+      'staircase',
+      'hall',
+      'kitchen',
     ]);
   });
 
   it('rejects unknown exits', () => {
-    expect(() => resolveExit('reception', 'secret-door')).toThrow();
+    expect(() => resolveExit('hall', 'secret-door')).toThrow();
   });
 });

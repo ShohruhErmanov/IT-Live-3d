@@ -25,7 +25,7 @@ Verified by `blender_diagnostic.py`: GLB format, Y-up, extras, naming, axis conv
 
 | Export                                    | Output path (relative to asset root) |
 | ----------------------------------------- | ------------------------------------ |
-| Room scene                                | `scenes/<scene-id>/<scene-id>.glb`   |
+| Academy module                            | `rooms/<module>.glb`                 |
 | Character                                 | `character/salesperson.glb`          |
 | Shared prop sets (if reused across rooms) | `props/<set-id>.glb`                 |
 | Environment maps                          | `env/<id>.hdr` / `.ktx2` (not GLB)   |

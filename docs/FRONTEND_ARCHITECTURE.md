@@ -15,7 +15,7 @@ apps/web/src/
 ├── app/                     composition: router, providers, error boundaries, layout
 ├── features/                vertical feature modules (own UI + hooks + API calls)
 │   ├── landing/             landing page, language choice, "enter" CTA          (Phase 01 shell)
-│   ├── experience/          3D canvas host, HUD, room navigation UI             (Phase 01 blockout)
+│   ├── experience/          3D canvas host, HUD, room navigation UI             (academy walk-through)
 │   ├── assistant/           chat panel, voice controls, captions, action dispatcher (Phase 05)
 │   ├── courses/             course cards, details, comparison                   (Phase 04)
 │   ├── lessons/             lesson video player overlay                         (Phase 04)

@@ -2,26 +2,26 @@
 
 Interactive 3D virtual academy with an AI-powered first-contact salesperson (Uzbek / Russian / English).
 
-> **Status: Phase 01 — Foundation.** This repository contains the architecture, contracts, tooling and application
-> shells. The 3D academy, the character, the AI conversation and business features are **not implemented yet** (see
-> [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)). No real academy data (courses, prices, schedules,
+> **Status: Phase 02.** The web app shows a walkable model of the real academy, reconstructed from photos (sizes estimated,
+> see [the report](docs/PHASE_02_3D_RECONSTRUCTION_REPORT.md)). The character, the AI conversation and business features are
+> **not implemented yet** (see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)). No real academy data (courses, prices, schedules,
 > instructors) is included — it will be managed by staff in the admin app.
 
 ## Repository
 
-| Path                     | What                                                                                                 |
-| ------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `apps/web`               | Visitor experience — React 19 + Vite 8 + React Three Fiber (Phase 01: shell + scene blockout viewer) |
-| `apps/api`               | NestJS 12 API + Prisma 7 schema (Phase 01: health endpoint, config validation, error envelope)       |
-| `apps/admin`             | Staff CMS (Phase 01: entry point only)                                                               |
-| `packages/shared-types`  | zod contracts: `AssistantAction`, API envelopes, scene/animation ids, locales                        |
-| `packages/scene-config`  | Scene registry: topology, entry points, cameras, lighting, budgets                                   |
-| `packages/shared-config` | tsconfig presets, shared constants                                                                   |
-| `packages/ui`            | Design tokens (Tailwind v4 theme)                                                                    |
-| `blender/`               | Blender 4.5 LTS sources, automation scripts, exports                                                 |
-| `docs/`                  | Architecture documentation and ADRs — start at [docs/README.md](docs/README.md)                      |
-| `infrastructure/`        | Local Docker Compose (PostgreSQL)                                                                    |
-| `scripts/`               | Validation, Blender runner, smoke tests                                                              |
+| Path                     | What                                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `apps/web`               | Visitor experience — React 19 + Vite 8 + React Three Fiber (walk through the academy model)    |
+| `apps/api`               | NestJS 12 API + Prisma 7 schema (Phase 01: health endpoint, config validation, error envelope) |
+| `apps/admin`             | Staff CMS (Phase 01: entry point only)                                                         |
+| `packages/shared-types`  | zod contracts: `AssistantAction`, API envelopes, scene/animation ids, locales                  |
+| `packages/scene-config`  | Scene registry: topology, entry points, cameras, lighting, budgets                             |
+| `packages/shared-config` | tsconfig presets, shared constants                                                             |
+| `packages/ui`            | Design tokens (Tailwind v4 theme)                                                              |
+| `blender/`               | Blender 4.5 LTS sources, automation scripts, exports                                           |
+| `docs/`                  | Architecture documentation and ADRs — start at [docs/README.md](docs/README.md)                |
+| `infrastructure/`        | Local Docker Compose (PostgreSQL)                                                              |
+| `scripts/`               | Validation, Blender runner, smoke tests                                                        |
 
 ## Requirements
 

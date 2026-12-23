@@ -1,0 +1,220 @@
+{
+  "units": "metres",
+  "upAxis": "Y (glTF)",
+  "coordinateNote": "glTF (x, y, z) = Blender (x, z, -y); all rooms/* share one origin",
+  "modules": [
+    {
+      "file": "exterior.glb",
+      "bytes": 7146764,
+      "triangles": 20766,
+      "objects": [
+        "GEO_Exterior_Architecture",
+        "GEO_Exterior_Branding",
+        "GEO_Exterior_Decoration",
+        "GEO_Exterior_Exterior",
+        "GEO_Exterior_Furniture",
+        "academy_entrance"
+      ]
+    },
+    {
+      "file": "stairs.glb",
+      "bytes": 4760416,
+      "triangles": 14632,
+      "objects": [
+        "GEO_Stairs_Architecture",
+        "GEO_Stairs_Decoration"
+      ]
+    },
+    {
+      "file": "hall.glb",
+      "bytes": 3017948,
+      "triangles": 9741,
+      "objects": [
+        "GEO_Hall_Architecture",
+        "GEO_Hall_Branding",
+        "GEO_Hall_Decoration",
+        "GEO_Hall_Electronics",
+        "GEO_Hall_Lighting",
+        "classroom_02_spawn",
+        "classroom_03_spawn",
+        "hr_room_spawn",
+        "reception_interaction",
+        "reception_spawn",
+        "room_07_spawn",
+        "salesperson_spawn",
+        "visitor_spawn"
+      ]
+    },
+    {
+      "file": "study-room.glb",
+      "bytes": 3176140,
+      "triangles": 37774,
+      "objects": [
+        "GEO_StudyRoom_Architecture",
+        "GEO_StudyRoom_Decoration",
+        "GEO_StudyRoom_Electronics",
+        "GEO_StudyRoom_Furniture",
+        "GEO_StudyRoom_Lighting",
+        "classroom_01_spawn"
+      ]
+    },
+    {
+      "file": "kitchen.glb",
+      "bytes": 722944,
+      "triangles": 11010,
+      "objects": [
+        "GEO_Kitchen_Architecture",
+        "GEO_Kitchen_Electronics",
+        "GEO_Kitchen_Furniture",
+        "GEO_Kitchen_Lighting",
+        "kitchen_spawn"
+      ]
+    },
+    {
+      "file": "back-rooms.glb",
+      "bytes": 1453036,
+      "triangles": 894,
+      "objects": [
+        "GEO_BackRooms_Architecture",
+        "GEO_BackRooms_Lighting"
+      ]
+    },
+    {
+      "file": "academy.glb",
+      "bytes": 12351348,
+      "triangles": 94817,
+      "objects": [
+        "GEO_Exterior_Architecture",
+        "GEO_Exterior_Branding",
+        "GEO_Exterior_Decoration",
+        "GEO_Exterior_Exterior",
+        "GEO_Exterior_Furniture",
+        "GEO_Stairs_Architecture",
+        "GEO_Stairs_Decoration",
+        "GEO_Hall_Architecture",
+        "GEO_Hall_Branding",
+        "GEO_Hall_Decoration",
+        "GEO_Hall_Electronics",
+        "GEO_Hall_Lighting",
+        "GEO_StudyRoom_Architecture",
+        "GEO_StudyRoom_Decoration",
+        "GEO_StudyRoom_Electronics",
+        "GEO_StudyRoom_Furniture",
+        "GEO_StudyRoom_Lighting",
+        "GEO_Kitchen_Architecture",
+        "GEO_Kitchen_Electronics",
+        "GEO_Kitchen_Furniture",
+        "GEO_Kitchen_Lighting",
+        "GEO_BackRooms_Architecture",
+        "GEO_BackRooms_Lighting",
+        "academy_entrance",
+        "classroom_01_spawn",
+        "classroom_02_spawn",
+        "classroom_03_spawn",
+        "hr_room_spawn",
+        "kitchen_spawn",
+        "reception_interaction",
+        "reception_spawn",
+        "room_07_spawn",
+        "salesperson_spawn",
+        "visitor_spawn"
+      ]
+    },
+    {
+      "file": "chair-cantilever-black.glb",
+      "bytes": 29648,
+      "triangles": 1012,
+      "objects": [
+        "GEO_ChairCantileverBlack"
+      ]
+    },
+    {
+      "file": "chair-plastic-red.glb",
+      "bytes": 62592,
+      "triangles": 1460,
+      "objects": [
+        "GEO_ChairPlasticRed"
+      ]
+    },
+    {
+      "file": "chair-plastic-yellow.glb",
+      "bytes": 62600,
+      "triangles": 1460,
+      "objects": [
+        "GEO_ChairPlasticYellow"
+      ]
+    },
+    {
+      "file": "chair-plastic-black.glb",
+      "bytes": 62600,
+      "triangles": 1460,
+      "objects": [
+        "GEO_ChairPlasticBlack"
+      ]
+    },
+    {
+      "file": "table-white.glb",
+      "bytes": 9596,
+      "triangles": 120,
+      "objects": [
+        "GEO_TableWhite"
+      ]
+    },
+    {
+      "file": "laptop.glb",
+      "bytes": 5236,
+      "triangles": 30,
+      "objects": [
+        "GEO_Laptop"
+      ]
+    },
+    {
+      "file": "shelf-books.glb",
+      "bytes": 71968,
+      "triangles": 1116,
+      "objects": [
+        "GEO_ShelfBooks"
+      ]
+    },
+    {
+      "file": "plant-entrance.glb",
+      "bytes": 54944,
+      "triangles": 1014,
+      "objects": [
+        "GEO_PlantEntrance"
+      ]
+    },
+    {
+      "file": "plant-hall.glb",
+      "bytes": 68872,
+      "triangles": 1254,
+      "objects": [
+        "GEO_PlantHall"
+      ]
+    },
+    {
+      "file": "water-cooler.glb",
+      "bytes": 13704,
+      "triangles": 384,
+      "objects": [
+        "GEO_WaterCooler.001"
+      ]
+    },
+    {
+      "file": "pylon-itlive.glb",
+      "bytes": 202680,
+      "triangles": 14,
+      "objects": [
+        "GEO_PylonItlive"
+      ]
+    },
+    {
+      "file": "sign-itlive.glb",
+      "bytes": 29888,
+      "triangles": 420,
+      "objects": [
+        "GEO_SignItlive"
+      ]
+    }
+  ]
+}

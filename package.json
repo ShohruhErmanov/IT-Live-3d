@@ -23,6 +23,7 @@
     "validate:env": "node scripts/validate-env.mjs",
     "validate:prisma": "pnpm --filter @itla/api run prisma:validate",
     "blender:diagnose": "node scripts/blender-diagnose.mjs",
+    "academy:3d": "node scripts/academy-3d.mjs",
     "validate:glb": "node scripts/validate-glb.mjs",
     "smoke:api": "node scripts/smoke-api.mjs",
     "check": "pnpm validate:structure && pnpm validate:env && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm validate:prisma && pnpm --filter @itla/api build && pnpm smoke:api"

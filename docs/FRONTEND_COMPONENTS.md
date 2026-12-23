@@ -13,16 +13,17 @@ Status legend: **P01** exists now · later phases are planned.
 
 ## 2. Experience (3D host)
 
-| Component         | Responsibility                                                                            | Status                 |
-| ----------------- | ----------------------------------------------------------------------------------------- | ---------------------- |
-| `ExperiencePage`  | Hosts `<Canvas>`, room panel, exit buttons                                                | P01 (blockout)         |
-| `BlockoutScene`   | Renders provisional room volume from the registry — **dev only**, removed when GLBs exist | P01                    |
-| `SceneRoot`       | Bridges R3F to managers; single frame loop                                                | Phase 04               |
-| `LoadingOverlay`  | Asset progress, "continue in 2D" option                                                   | Phase 04               |
-| `RoomPanel`       | Room title, exits, interactive object list (accessible mirror of the 3D world)            | Phase 04 (P01 partial) |
-| `MiniMap`         | Floor map with rooms, current position                                                    | Phase 04               |
-| `VirtualJoystick` | Mobile movement input                                                                     | Phase 04               |
-| `QualityToggle`   | Desktop/mobile tier override, shows downgrade notices                                     | Phase 04               |
+| Component         | Responsibility                                                                 | Status                 |
+| ----------------- | ------------------------------------------------------------------------------ | ---------------------- |
+| `ExperiencePage`  | Hosts `<Canvas>`, decides which modules are loaded and visible                 | Implemented            |
+| `PlacesPanel`     | Current place, exits and viewpoints as buttons                                 | Implemented            |
+| `WalkButtons`     | Hold-to-walk buttons on touch screens                                          | Implemented            |
+| `SceneRoot`       | Bridges R3F to managers; single frame loop                                     | Phase 04               |
+| `LoadingOverlay`  | Asset progress, "continue in 2D" option                                        | Phase 04               |
+| `RoomPanel`       | Room title, exits, interactive object list (accessible mirror of the 3D world) | Phase 04 (P01 partial) |
+| `MiniMap`         | Floor map with rooms, current position                                         | Phase 04               |
+| `VirtualJoystick` | Mobile movement input                                                          | Phase 04               |
+| `QualityToggle`   | Desktop/mobile tier override, shows downgrade notices                          | Phase 04               |
 
 ## 3. Assistant
 

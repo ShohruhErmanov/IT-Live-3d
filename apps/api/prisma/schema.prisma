@@ -162,7 +162,7 @@ model CourseInstructor {
 
 model Room {
   id          String   @id @default(uuid()) @db.Uuid
-  // Must match a SceneId from @itla/shared-types (e.g. "frontend-lab").
+  // Must match a SceneId from @itla/shared-types (e.g. "study-room").
   sceneId     String   @unique
   title       Json // LocalizedText
   description Json? // LocalizedText

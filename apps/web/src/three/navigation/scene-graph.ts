@@ -10,7 +10,10 @@ export interface SceneLocation {
   entryPointId: string;
 }
 
-export const INITIAL_LOCATION: SceneLocation = { sceneId: 'reception', entryPointId: 'main-entrance' };
+export const INITIAL_LOCATION: SceneLocation = {
+  sceneId: 'academy-exterior',
+  entryPointId: 'street',
+};
 
 export function resolveExit(from: SceneId, exitId: string): SceneLocation {
   const exit = getScene(from).exits.find((e) => e.id === exitId);

@@ -22,8 +22,8 @@ use quick replies; the assistant summarizes what it understood before recommendi
 
 ## 4. Guided tour
 
-1. Assistant proposes a route based on the recommendation (e.g. reception → frontend-lab → project-gallery →
-   consultation-room) computed with `findRoute`.
+1. Assistant proposes a route based on the recommendation (e.g. academy-exterior → staircase → hall →
+   study-room) computed with `findRoute`.
 2. At each stop: camera moves to a curated viewpoint (`FOCUS_OBJECT`), short explanation (≤ 3 sentences), offer to play
    a lesson video or show projects.
 3. Controls always visible: "Next", "Stay here", "Exit tour" (→ free exploration). Reduced motion → cuts instead of
@@ -40,8 +40,7 @@ use quick replies; the assistant summarizes what it understood before recommendi
 
 ## 6. Accessibility path (keyboard / screen reader)
 
-The room panel is the accessible mirror of the 3D world: room title (heading), list of exits (buttons — implemented in
-Phase 01 shell), list of interactive objects (buttons), assistant panel (live region for captions). All flows above can
+The room panel is the accessible mirror of the 3D world: room title (heading), lists of exits and viewpoints (buttons, implemented), list of interactive objects (buttons), assistant panel (live region for captions). All flows above can
 be completed without using the canvas.
 
 ## 7. Lesson video

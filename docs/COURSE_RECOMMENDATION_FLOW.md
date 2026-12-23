@@ -48,8 +48,8 @@ flowchart TD
 
 | Context                                            | Result                                                                                                |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| parent, child 11, interests [games], no experience | top course tagged `games` with age range covering 11 → SHOW_COURSE + offer frontend-lab tour          |
-| student, 16, interests [security], some experience | course tagged `security` with prerequisites ≤ some → SHOW_COURSE + NAVIGATE_TO_ROOM cybersecurity-lab |
+| parent, child 11, interests [games], no experience | top course tagged `games` with age range covering 11 → SHOW_COURSE + offer study-room tour            |
+| student, 16, interests [security], some experience | course tagged `security` with prerequisites ≤ some → SHOW_COURSE + NAVIGATE_TO_ROOM study-room        |
 | parent, child 6, no course with minAge ≤ 6         | honest "no course for this age in our published list" + REQUEST_ADMIN_HANDOFF information_unavailable |
 
 ## 6. Testing

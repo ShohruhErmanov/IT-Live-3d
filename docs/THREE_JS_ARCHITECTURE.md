@@ -70,11 +70,20 @@ reference count reaches zero, except for the shared character and environment ma
 
 ## 5. Coordinate conventions
 
-glTF space: right-handed, **Y-up, metres**, −Z forward. Each scene GLB has its own origin at the room's floor centre.
-Entry points and object ids in `@itla/scene-config` use this space. Blender authoring is Z-up; the exporter converts
-(verified by the diagnostic: Blender `(x, y, z)` → glTF `(x, z, −y)`).
+glTF space: right-handed, **Y-up, metres**, −Z forward. All academy modules share **one** origin, so they are added at
+`(0, 0, 0)`. Entry points and walk areas in `@itla/scene-config` use this space. Blender authoring is Z-up; the exporter
+converts (verified by the diagnostic: Blender `(x, y, z)` → glTF `(x, z, −y)`).
 
-## 6. Phase 01 state
+## 6. Current state
 
-Implemented: `three/navigation/scene-graph.ts` (pure navigation logic over the registry, unit-tested) and a development
-blockout renderer. Managers above are **design only** and are implemented in Phase 04.
+Implemented (`apps/web/src/three/`):
+
+- `academy/AcademyModel.tsx`: loads the modules of the active scene, then those of its neighbours, and shows only what the
+  scene lists.
+- `academy/AcademyLighting.tsx`: procedural sky and room environment for reflections. There are no lamps or shadow maps.
+- `academy/lightmap.ts`: applies the baked lightmap of each module, which holds all diffuse light.
+- `navigation/WalkControls.tsx`: first-person walking on the registry's walk areas (`resolveWalk` in
+  `@itla/scene-config`); the canvas renders on demand, so a still picture costs nothing.
+- `navigation/scene-graph.ts`: pure navigation logic over the registry.
+
+The managers above, asset disposal, KTX2 / Meshopt and adaptive quality are **design only** and follow in Phase 04.

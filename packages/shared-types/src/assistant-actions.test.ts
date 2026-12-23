@@ -27,9 +27,9 @@ describe('AssistantActionSchema', () => {
     expect(AssistantActionSchema.safeParse({ type: 'NAVIGATE_TO_ROOM', roomId: 'server-room' }).success).toBe(
       false,
     );
-    expect(
-      AssistantActionSchema.safeParse({ type: 'NAVIGATE_TO_ROOM', roomId: 'frontend-lab' }).success,
-    ).toBe(true);
+    expect(AssistantActionSchema.safeParse({ type: 'NAVIGATE_TO_ROOM', roomId: 'study-room' }).success).toBe(
+      true,
+    );
   });
 
   it('requires UUID entity ids', () => {

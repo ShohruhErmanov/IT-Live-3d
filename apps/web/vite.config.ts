@@ -1,11 +1,12 @@
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, defaultClientConditions } from 'vite';
+import { academyAssets } from './vite-academy-assets';
 
 // The "source" export condition makes Vite consume workspace packages from TypeScript source (no pre-build in dev).
 export default defineConfig({
   envDir: '../..',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), academyAssets()],
   resolve: {
     conditions: ['source', ...defaultClientConditions],
   },

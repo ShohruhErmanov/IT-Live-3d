@@ -1,15 +1,72 @@
 import type { SceneId } from '@itla/shared-types';
-import type { QualityBudget, SceneDefinition } from './schema.js';
+import type { QualityBudget, SceneDefinition, WalkArea } from './schema.js';
 
 /**
- * Scene registry — single source of truth for scene topology and budgets.
+ * Scene registry — single source of truth for places, walking space and budgets.
  *
- * IMPORTANT: every dimension here is PROVISIONAL (`provisional: true`). They are planning values for blockout only and are
- * NOT measurements of the real academy. Replace them once the real floor plan is provided (Phase 02 prerequisite).
- * Budgets are provisional targets to be confirmed by measurement in Phase 04/07 (docs/PERFORMANCE_STRATEGY.md).
+ * The scenes are the places of the real academy that photos document (docs/ACADEMY_ARCHITECTURE_PLAN.md). They are parts
+ * of ONE building model with a shared origin; the visitor can walk from the street to the kitchen without a cut.
+ * Every size is PROVISIONAL (`provisional: true`): estimated from photos, never measured on site.
  *
- * Topology (hub and spoke): exterior → reception; reception ↔ every other interior scene.
+ * Positions below are written in plan coordinates (x = east, y = north, as in blender/scripts/itla_lib/plan.py) so that
+ * they can be compared with the Blender source; the helpers convert them to glTF space (x, height, -y).
+ *
+ * Coming up the stairs with the HR room behind you, the study / co-working room, the Scratch room and room 7 are on the
+ * right, the kitchen and the Claude room on the left. The academy confirmed these sides on 23 December 2026.
  */
+
+const ROUND = 1000;
+const r = (v: number) => Math.round(v * ROUND) / ROUND + 0;
+
+const RISER = 0.1652;
+/** Finished floor level of the academy (upper floor). */
+const F = r(RISER * 23);
+
+function floor(
+  id: string,
+  [x0, x1]: [number, number],
+  [y0, y1]: [number, number],
+  south: number,
+  north = south,
+): WalkArea {
+  return {
+    kind: 'floor',
+    id,
+    minX: x0,
+    maxX: x1,
+    minZ: r(-y1),
+    maxZ: r(-y0),
+    yAtMinZ: north,
+    yAtMaxZ: south,
+  };
+}
+
+function entry(
+  id: string,
+  [x, y]: [number, number],
+  height: number,
+  yawDeg: number,
+  pitchDeg = 0,
+): SceneDefinition['entryPoints'][number] {
+  return { id, position: [x, r(height), r(-y)], yawDeg, pitchDeg };
+}
+
+/** Walking line of the staircase: 23 risers, two quarter turns to the right. */
+const STAIR_LINE: [x: number, y: number, risers: number][] = [
+  [-2.6, -7.15, 0],
+  [-3.2, -7.1, 0.5],
+  [-3.6, -6.8, 1],
+  [-3.6, -6.42, 1.5],
+  [-3.6, -3.9, 10.5],
+  [-3.5035, -3.54, 11.5],
+  [-3.24, -3.2765, 12.5],
+  [-2.88, -3.18, 13.5],
+  [-1.2, -3.18, 19.5],
+  [-0.84, -3.2765, 20.5],
+  [-0.5765, -3.54, 21.5],
+  [-0.48, -3.9, 22.5],
+  [-0.48, -4.2, 23],
+];
 
 const INTERIOR_BUDGET: { desktop: QualityBudget; mobile: QualityBudget } = {
   desktop: { triangles: 500_000, drawCalls: 150, textureMemoryMB: 256, transferSizeMB: 25 },
@@ -19,237 +76,220 @@ const INTERIOR_BUDGET: { desktop: QualityBudget; mobile: QualityBudget } = {
 const INTERIOR_CAMERA: SceneDefinition['camera'] = {
   mode: 'first-person',
   fovDeg: 60,
-  near: 0.1,
-  far: 100,
+  near: 0.05,
+  far: 200,
   eyeHeightM: 1.6,
 };
 
 const INTERIOR_LIGHTING: SceneDefinition['lighting'] = {
   strategy: 'baked-lightmap',
-  environmentMap: 'env/interior-neutral',
+  environmentMap: 'procedural/room',
   shadows: 'baked-only',
 };
-
-function interiorRoom(args: {
-  id: SceneId;
-  title: SceneDefinition['title'];
-  purpose: string;
-  widthM: number;
-  depthM: number;
-  receptionEntry: string;
-  interactiveObjects: SceneDefinition['interactiveObjects'];
-  requiredAssets?: string[];
-}): SceneDefinition {
-  return {
-    id: args.id,
-    title: args.title,
-    purpose: args.purpose,
-    kind: 'interior',
-    glbPath: `scenes/${args.id}/${args.id}.glb`,
-    requiredAssets: ['character/salesperson', 'env/interior-neutral', ...(args.requiredAssets ?? [])],
-    dimensions: { widthM: args.widthM, depthM: args.depthM, heightM: 3.2, provisional: true },
-    // Entering from the reception door: 1 m inside the -Z wall, looking into the room (+Z → yaw 180).
-    entryPoints: [{ id: 'from-reception', position: [0, 0, -args.depthM / 2 + 1], yawDeg: 180 }],
-    // Standard door on the room's -Z wall that leads back to the reception hub.
-    exits: [{ id: 'door-reception', toScene: 'reception', toEntryPoint: args.receptionEntry }],
-    camera: INTERIOR_CAMERA,
-    lighting: INTERIOR_LIGHTING,
-    interactiveObjects: [
-      { id: 'door-reception', kind: 'door', description: 'Return to the reception hall.' },
-      {
-        id: 'salesperson-anchor',
-        kind: 'character-anchor',
-        description: 'Where the guide stands when presenting.',
-      },
-      ...args.interactiveObjects,
-    ],
-    loading: { strategy: 'on-enter', prefetch: ['reception'] },
-    budgets: INTERIOR_BUDGET,
-  };
-}
 
 export const SCENE_REGISTRY: readonly SceneDefinition[] = [
   {
     id: 'academy-exterior',
     title: { uz: 'Akademiya binosi', ru: 'Здание академии', en: 'Academy building' },
-    purpose: 'First impression and entrance; establishes the academy brand before entering.',
+    purpose: 'First impression: street front with the academy sign and the entrance.',
     kind: 'exterior',
-    glbPath: 'scenes/academy-exterior/academy-exterior.glb',
-    requiredAssets: ['env/exterior-sky'],
-    dimensions: { widthM: 40, depthM: 40, heightM: 15, provisional: true },
-    entryPoints: [{ id: 'street', position: [0, 0, 15], yawDeg: 0 }],
-    exits: [{ id: 'main-entrance', toScene: 'reception', toEntryPoint: 'main-entrance' }],
-    camera: { mode: 'orbit-limited', fovDeg: 50, near: 0.5, far: 500, eyeHeightM: 1.6 },
-    lighting: { strategy: 'dynamic-sun', environmentMap: 'env/exterior-sky', shadows: 'realtime-key' },
-    interactiveObjects: [
-      { id: 'main-entrance', kind: 'door', description: 'Enter the academy (loads reception).' },
-      { id: 'academy-sign', kind: 'info-point', description: 'Academy name and short introduction.' },
+    modules: ['exterior', 'stairs'],
+    requiredAssets: [],
+    dimensions: { widthM: 26, depthM: 20, heightM: 10, provisional: true },
+    entryPoints: [
+      entry('street', [-5.6, -22], -0.5, -14, 5),
+      entry('front-of-entrance', [-3.3, -14.2], -0.48, -10, 1),
     ],
-    loading: { strategy: 'preload', prefetch: ['reception'] },
+    exits: [{ id: 'main-entrance', toScene: 'staircase', toEntryPoint: 'entrance' }],
+    viewpoints: [
+      {
+        entryPointId: 'street',
+        title: { uz: "Ko'chadan ko'rinish", ru: 'Вид с улицы', en: 'View from the street' },
+        interior: 'modelled',
+      },
+      {
+        entryPointId: 'front-of-entrance',
+        title: { uz: 'Kirish eshigi oldi', ru: 'Перед входом', en: 'In front of the entrance' },
+        interior: 'modelled',
+      },
+    ],
+    walkAreas: [
+      floor('street', [-12, 8], [-28, -11.9], -0.5),
+      floor('porch-steps', [-3.9, 8], [-11.9, -10.7], -0.5, 0),
+      floor('porch', [-3.9, 8], [-10.7, -8.25], 0),
+      floor('entrance-door', [-2.45, -1.6], [-8.4, -7.4], 0),
+    ],
+    camera: { mode: 'first-person', fovDeg: 60, near: 0.05, far: 300, eyeHeightM: 1.6 },
+    lighting: { strategy: 'baked-lightmap', environmentMap: 'procedural/sky', shadows: 'baked-only' },
+    interactiveObjects: [
+      { id: 'main-entrance', kind: 'door', description: 'Glass double door to the stairs.' },
+      { id: 'academy-sign', kind: 'info-point', description: 'iTlive sign on the facade.' },
+    ],
+    loading: { strategy: 'preload', prefetch: ['staircase'] },
     budgets: {
       desktop: { triangles: 400_000, drawCalls: 120, textureMemoryMB: 192, transferSizeMB: 20 },
       mobile: { triangles: 120_000, drawCalls: 50, textureMemoryMB: 64, transferSizeMB: 8 },
     },
   },
   {
-    id: 'reception',
-    title: { uz: 'Qabulxona', ru: 'Ресепшн', en: 'Reception' },
-    purpose:
-      'Hub scene: salesperson greeting, visitor type selection, needs assessment, access to every room.',
+    id: 'staircase',
+    title: { uz: 'Zinapoya', ru: 'Лестница', en: 'Staircase' },
+    purpose: 'Way from the entrance up to the academy floor.',
     kind: 'interior',
-    glbPath: 'scenes/reception/reception.glb',
-    requiredAssets: ['character/salesperson', 'env/interior-neutral'],
-    dimensions: { widthM: 12, depthM: 10, heightM: 3.2, provisional: true },
+    modules: ['exterior', 'stairs', 'hall', 'back-rooms'],
+    requiredAssets: [],
+    dimensions: { widthM: 4.5, depthM: 5.4, heightM: 7.2, provisional: true },
     entryPoints: [
-      { id: 'main-entrance', position: [0, 0, 4], yawDeg: 0 },
-      { id: 'from-frontend-lab', position: [-5, 0, -2], yawDeg: 90 },
-      { id: 'from-backend-lab', position: [-5, 0, 2], yawDeg: 90 },
-      { id: 'from-cybersecurity-lab', position: [5, 0, -2], yawDeg: -90 },
-      { id: 'from-project-gallery', position: [5, 0, 2], yawDeg: -90 },
-      { id: 'from-consultation-room', position: [-2, 0, -4], yawDeg: 180 },
-      { id: 'from-student-zone', position: [2, 0, -4], yawDeg: 180 },
+      entry('entrance', [-3.6, -7.15], RISER * 0.8, 0, 7),
+      entry('from-hall', [-0.5765, -3.54], RISER * 21.5, 80, -18),
     ],
     exits: [
-      { id: 'exit-street', toScene: 'academy-exterior', toEntryPoint: 'street' },
-      { id: 'door-frontend-lab', toScene: 'frontend-lab', toEntryPoint: 'from-reception' },
-      { id: 'door-backend-lab', toScene: 'backend-lab', toEntryPoint: 'from-reception' },
-      { id: 'door-cybersecurity-lab', toScene: 'cybersecurity-lab', toEntryPoint: 'from-reception' },
-      { id: 'door-project-gallery', toScene: 'project-gallery', toEntryPoint: 'from-reception' },
-      { id: 'door-consultation-room', toScene: 'consultation-room', toEntryPoint: 'from-reception' },
-      { id: 'door-student-zone', toScene: 'student-zone', toEntryPoint: 'from-reception' },
+      { id: 'stairs-up', toScene: 'hall', toEntryPoint: 'from-staircase' },
+      { id: 'exit-street', toScene: 'academy-exterior', toEntryPoint: 'front-of-entrance' },
+    ],
+    viewpoints: [],
+    walkAreas: [
+      floor('vestibule', [-2.75, -1.65], [-7.6, -6.75], 0),
+      {
+        kind: 'stairs',
+        id: 'flight',
+        path: STAIR_LINE.map(([x, y, risers]) => [x, r(risers * RISER), r(-y)]),
+        halfWidthM: 0.42,
+      },
     ],
     camera: INTERIOR_CAMERA,
-    lighting: { ...INTERIOR_LIGHTING, strategy: 'baked-lightmap+dynamic-key', shadows: 'contact' },
+    lighting: INTERIOR_LIGHTING,
+    interactiveObjects: [],
+    loading: { strategy: 'on-enter', prefetch: ['hall'] },
+    budgets: INTERIOR_BUDGET,
+  },
+  {
+    id: 'hall',
+    title: { uz: 'Hall va koridorlar', ru: 'Холл и коридоры', en: 'Hall and corridors' },
+    purpose: 'Hub: glass fronts of every room, way to the study room and the kitchen.',
+    kind: 'interior',
+    modules: ['hall', 'stairs', 'back-rooms', 'study-room', 'kitchen', 'exterior'],
+    requiredAssets: ['character/salesperson'],
+    dimensions: { widthM: 19.7, depthM: 10.3, heightM: 3.45, provisional: true },
+    entryPoints: [
+      entry('from-staircase', [1.3, -4.9], F, 3),
+      entry('reception-door', [0.35, -4.2], F, 170, -2),
+      entry('hr-room-door', [2, -4.2], F, 178, -2),
+      entry('claude-room-door', [-2.64, 1.13], F, -138, -2),
+      entry('scratch-room-door', [0.96, 1.1], F, -78, -2),
+      entry('room-7-door', [7.56, -2.24], F, -66, -2),
+      entry('from-study-room', [5.18, -2.2], F, 77),
+      entry('from-kitchen', [-6.74, 0.83], F, -90),
+    ],
+    exits: [
+      { id: 'stairs-down', toScene: 'staircase', toEntryPoint: 'from-hall' },
+      { id: 'door-study-room', toScene: 'study-room', toEntryPoint: 'from-hall' },
+      { id: 'door-kitchen', toScene: 'kitchen', toEntryPoint: 'from-hall' },
+    ],
+    viewpoints: [
+      {
+        entryPointId: 'reception-door',
+        title: { uz: 'Reception (0)', ru: 'Ресепшн (0)', en: 'Reception (0)' },
+        interior: 'unseen',
+      },
+      {
+        entryPointId: 'hr-room-door',
+        title: { uz: 'HR xonasi (1)', ru: 'HR-комната (1)', en: 'HR room (1)' },
+        interior: 'unseen',
+      },
+      {
+        entryPointId: 'claude-room-door',
+        title: { uz: 'Claude xonasi (2)', ru: 'Комната Claude (2)', en: 'Claude room (2)' },
+        interior: 'unseen',
+      },
+      {
+        entryPointId: 'scratch-room-door',
+        title: { uz: 'Scratch xonasi (5)', ru: 'Комната Scratch (5)', en: 'Scratch room (5)' },
+        interior: 'unseen',
+      },
+      {
+        entryPointId: 'room-7-door',
+        title: { uz: '7-xona', ru: 'Комната 7', en: 'Room 7' },
+        interior: 'unseen',
+      },
+    ],
+    walkAreas: [
+      floor('landing', [-0.45, 2.5], [-5.45, -4.2], F),
+      floor('hall-south', [0.65, 2.5], [-5.45, -1.8], F),
+      floor('hall-north', [0.4, 2.5], [-1.8, 3.95], F),
+      floor('kitchen-corridor', [-7.09, 2.46], [0.45, 1.2], F),
+      floor('room-7-corridor', [2.06, 11.66], [-2.36, -2.04], F),
+      floor('study-room-passage', [4.98, 5.36], [-4.05, -2.04], F),
+    ],
+    camera: INTERIOR_CAMERA,
+    lighting: INTERIOR_LIGHTING,
     interactiveObjects: [
       {
         id: 'salesperson-anchor',
         kind: 'character-anchor',
-        description: 'Greeting position of the salesperson.',
+        description: 'Provisional greeting position next to reception (GLB node salesperson_spawn).',
       },
-      { id: 'reception-desk', kind: 'booking-desk', description: 'Opens trial-lesson booking.' },
-      { id: 'course-wall', kind: 'course-display', description: 'Overview of published courses.' },
-      { id: 'room-directory', kind: 'info-point', description: 'Map / directory for free exploration.' },
+      { id: 'reception-door', kind: 'door', description: 'Glass door signed RECEPTION, number 0.' },
     ],
-    loading: { strategy: 'preload', prefetch: ['frontend-lab', 'consultation-room'] },
+    loading: { strategy: 'on-enter', prefetch: ['study-room', 'kitchen'] },
     budgets: INTERIOR_BUDGET,
   },
-  interiorRoom({
-    id: 'frontend-lab',
-    title: { uz: 'Frontend laboratoriyasi', ru: 'Лаборатория фронтенда', en: 'Frontend lab' },
-    purpose: 'Shows how frontend lessons are conducted: workstations, lesson video screen, project examples.',
-    widthM: 9,
-    depthM: 8,
-    receptionEntry: 'from-frontend-lab',
-    interactiveObjects: [
-      { id: 'lesson-screen', kind: 'video-screen', description: 'Plays approved frontend lesson videos.' },
+  {
+    id: 'study-room',
+    title: { uz: "O'quv xonasi", ru: 'Учебная комната', en: 'Study room' },
+    purpose: 'Furnished room with two long tables, the only teaching space with interior photos.',
+    kind: 'interior',
+    modules: ['study-room', 'hall', 'back-rooms', 'exterior'],
+    requiredAssets: ['character/salesperson'],
+    dimensions: { widthM: 6.4, depthM: 6, heightM: 3.45, provisional: true },
+    entryPoints: [
+      entry('from-hall', [6.41, -3.3], F, -132, -8),
+      entry('window-side', [6.41, -7.6], F, -48, -8),
+    ],
+    exits: [{ id: 'door-hall', toScene: 'hall', toEntryPoint: 'from-study-room' }],
+    viewpoints: [
       {
-        id: 'student-workstation',
-        kind: 'project-display',
-        description: 'Example student work on a monitor.',
+        entryPointId: 'from-hall',
+        title: { uz: 'Eshik yonidan', ru: 'От двери', en: 'From the door' },
+        interior: 'modelled',
+      },
+      {
+        entryPointId: 'window-side',
+        title: { uz: 'Deraza yonidan', ru: 'От окна', en: 'From the window' },
+        interior: 'modelled',
       },
     ],
-  }),
-  interiorRoom({
-    id: 'backend-lab',
-    title: { uz: 'Backend laboratoriyasi', ru: 'Лаборатория бэкенда', en: 'Backend lab' },
-    purpose: 'Shows backend lessons: server/API concepts, lesson video screen, project examples.',
-    widthM: 9,
-    depthM: 8,
-    receptionEntry: 'from-backend-lab',
-    interactiveObjects: [
-      { id: 'lesson-screen', kind: 'video-screen', description: 'Plays approved backend lesson videos.' },
-      {
-        id: 'student-workstation',
-        kind: 'project-display',
-        description: 'Example student work on a monitor.',
-      },
+    walkAreas: [
+      floor('study-room-door', [4.98, 6.56], [-3.45, -3.15], F),
+      floor('west-aisle', [6.21, 6.78], [-7.75, -3.1], F),
     ],
-  }),
-  interiorRoom({
-    id: 'cybersecurity-lab',
-    title: {
-      uz: 'Kiberxavfsizlik laboratoriyasi',
-      ru: 'Лаборатория кибербезопасности',
-      en: 'Cybersecurity lab',
-    },
-    purpose:
-      'Shows cybersecurity lessons in a safe, educational framing: lab setup, lesson video, exercises.',
-    widthM: 9,
-    depthM: 8,
-    receptionEntry: 'from-cybersecurity-lab',
-    interactiveObjects: [
-      {
-        id: 'lesson-screen',
-        kind: 'video-screen',
-        description: 'Plays approved cybersecurity lesson videos.',
-      },
-      {
-        id: 'lab-wall',
-        kind: 'info-point',
-        description: 'Explains what students practise and how (ethics first).',
-      },
+    camera: INTERIOR_CAMERA,
+    lighting: INTERIOR_LIGHTING,
+    interactiveObjects: [],
+    loading: { strategy: 'on-enter', prefetch: ['hall'] },
+    budgets: INTERIOR_BUDGET,
+  },
+  {
+    id: 'kitchen',
+    title: { uz: 'Oshxona', ru: 'Кухня', en: 'Kitchen' },
+    purpose: 'Small kitchen at the end of the corridor.',
+    kind: 'interior',
+    modules: ['kitchen', 'hall', 'back-rooms', 'stairs'],
+    requiredAssets: [],
+    dimensions: { widthM: 4.7, depthM: 1.6, heightM: 3.45, provisional: true },
+    entryPoints: [entry('from-hall', [-7.64, 0.95], F, 90, -9)],
+    exits: [{ id: 'door-hall', toScene: 'hall', toEntryPoint: 'from-kitchen' }],
+    viewpoints: [],
+    walkAreas: [
+      floor('kitchen-door', [-8.09, -6.94], [0.83, 1.13], F),
+      floor('kitchen-aisle', [-9.74, -7.94], [0.71, 1.15], F),
     ],
-  }),
-  interiorRoom({
-    id: 'project-gallery',
-    title: {
-      uz: 'Talabalar loyihalari galereyasi',
-      ru: 'Галерея студенческих проектов',
-      en: 'Student project gallery',
-    },
-    purpose: 'Displays approved student projects with consent-cleared names and media.',
-    widthM: 12,
-    depthM: 8,
-    receptionEntry: 'from-project-gallery',
-    interactiveObjects: [
-      {
-        id: 'project-wall-a',
-        kind: 'project-display',
-        description: 'Project display slots, filled from the CMS.',
-      },
-      {
-        id: 'project-wall-b',
-        kind: 'project-display',
-        description: 'Project display slots, filled from the CMS.',
-      },
-    ],
-  }),
-  interiorRoom({
-    id: 'consultation-room',
-    title: {
-      uz: 'Ota-onalar bilan maslahat xonasi',
-      ru: 'Комната консультаций',
-      en: 'Parent consultation room',
-    },
-    purpose:
-      'Quiet room for detailed course explanation to parents: curriculum, evaluation, schedule, price, trial.',
-    widthM: 5,
-    depthM: 4,
-    receptionEntry: 'from-consultation-room',
-    interactiveObjects: [
-      {
-        id: 'presentation-screen',
-        kind: 'course-display',
-        description: 'Course detail / comparison screen.',
-      },
-      { id: 'booking-table', kind: 'booking-desk', description: 'Opens the trial-lesson request form.' },
-    ],
-  }),
-  interiorRoom({
-    id: 'student-zone',
-    title: { uz: 'Talabalar zonasi', ru: 'Студенческая зона', en: 'Student zone' },
-    purpose: 'Informal area showing student life and community (content supplied by the academy).',
-    widthM: 10,
-    depthM: 8,
-    receptionEntry: 'from-student-zone',
-    interactiveObjects: [
-      {
-        id: 'community-board',
-        kind: 'info-point',
-        description: 'Approved photos / events from the academy.',
-      },
-    ],
-  }),
+    camera: INTERIOR_CAMERA,
+    lighting: INTERIOR_LIGHTING,
+    interactiveObjects: [],
+    loading: { strategy: 'on-enter', prefetch: ['hall'] },
+    budgets: INTERIOR_BUDGET,
+  },
 ];
 
 export function getScene(id: SceneId): SceneDefinition {

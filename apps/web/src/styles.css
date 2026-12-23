@@ -13,3 +13,13 @@ body {
   color: var(--color-on-surface);
   font-family: var(--font-sans);
 }
+
+/* Uncovers the new view after a jump to another place. */
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

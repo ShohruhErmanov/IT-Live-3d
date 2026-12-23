@@ -2,21 +2,16 @@
 
 ## 1. Files and scenes
 
-| File                                               | Blender scene name      | Exported?                                            |
-| -------------------------------------------------- | ----------------------- | ---------------------------------------------------- |
-| `blender/academy/academy_master.blend`             | `SCN_AcademyMaster`     | No — layout reference linking room files             |
-| `blender/rooms/academy-exterior.blend`             | `SCN_academy-exterior`  | Yes → `scenes/academy-exterior/academy-exterior.glb` |
-| `blender/rooms/reception.blend`                    | `SCN_reception`         | Yes                                                  |
-| `blender/rooms/frontend-lab.blend`                 | `SCN_frontend-lab`      | Yes                                                  |
-| `blender/rooms/backend-lab.blend`                  | `SCN_backend-lab`       | Yes                                                  |
-| `blender/rooms/cybersecurity-lab.blend`            | `SCN_cybersecurity-lab` | Yes                                                  |
-| `blender/rooms/project-gallery.blend`              | `SCN_project-gallery`   | Yes                                                  |
-| `blender/rooms/consultation-room.blend`            | `SCN_consultation-room` | Yes                                                  |
-| `blender/rooms/student-zone.blend`                 | `SCN_student-zone`      | Yes                                                  |
-| `blender/characters/salesperson/salesperson.blend` | `SCN_salesperson`       | Yes → `character/salesperson.glb`                    |
-| `blender/materials/materials_library.blend`        | `SCN_MaterialLibrary`   | No — linked/appended                                 |
+| File                                               | Blender scene name    | Exported?                           |
+| -------------------------------------------------- | --------------------- | ----------------------------------- |
+| `blender/academy/academy_master.blend`             | `SCN_AcademyMaster`   | Yes, by zone → `rooms/<module>.glb` |
+| `blender/characters/salesperson/salesperson.blend` | `SCN_salesperson`     | Yes → `character/salesperson.glb`   |
+| `blender/materials/materials_library.blend`        | `SCN_MaterialLibrary` | No — linked/appended                |
 
-Scene ids must match `SCENE_IDS` in `@itla/shared-types` exactly.
+All real rooms are zones of the generated `academy_master.blend`, because they see each other through glass
+([GLB_EXPORT_SPECIFICATION](GLB_EXPORT_SPECIFICATION.md)).
+
+Scene ids of the app are listed in `SCENE_IDS` in `@itla/shared-types`.
 
 ## 2. Collections
 
@@ -55,18 +50,9 @@ SCN_<scene-id>
 
 ## 5. Room dimensions & coordinates (provisional)
 
-**These are planning values, not measurements of the academy.** Source of truth: `@itla/scene-config` registry.
-
-| Scene                                          | W (X) × D (Blender Y) × H (Z) m | Door to reception    |
-| ---------------------------------------------- | ------------------------------- | -------------------- |
-| reception                                      | 12 × 10 × 3.2                   | hub                  |
-| frontend-lab / backend-lab / cybersecurity-lab | 9 × 8 × 3.2                     | on room's front wall |
-| project-gallery                                | 12 × 8 × 3.2                    | front wall           |
-| consultation-room                              | 5 × 4 × 3.2                     | front wall           |
-| student-zone                                   | 10 × 8 × 3.2                    | front wall           |
-| academy-exterior                               | 40 × 40 site, ~15 m building    | —                    |
-
-When the real floor plan arrives: update the registry first (tests check bounds), then Blender files.
+**These are estimates from photos, not measurements.** Source of truth: `blender/scripts/itla_lib/plan.py`; the tables are in
+[ACADEMY_ARCHITECTURE_PLAN](ACADEMY_ARCHITECTURE_PLAN.md). When a real measurement arrives, change `plan.py`, run
+`pnpm academy:3d`, then `pnpm test`, which reports registry walk areas that no longer fit.
 
 ## 6. Naming conventions
 

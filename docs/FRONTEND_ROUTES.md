@@ -2,16 +2,16 @@
 
 ## 1. Visitor app (`apps/web`)
 
-| Path                   | Screen                                                                      | Bundle                                     | Status         |
-| ---------------------- | --------------------------------------------------------------------------- | ------------------------------------------ | -------------- |
-| `/`                    | Landing: language choice, short intro, "Enter" CTA, 2D alternative link     | main                                       | P01            |
-| `/experience`          | 3D experience (current scene from store)                                    | lazy `experience` chunk (+ `three`, `r3f`) | P01 (blockout) |
-| `/experience/:sceneId` | Deep link into a scene (validated against `SCENE_IDS`, unknown → reception) | lazy                                       | Phase 04       |
-| `/courses`             | 2D course list (also used as non-WebGL fallback and for SEO)                | lazy                                       | Phase 04       |
-| `/courses/:slug`       | Course detail (published only)                                              | lazy                                       | Phase 04       |
-| `/trial-lesson`        | Booking form (standalone, also opened as a sheet in 3D)                     | lazy                                       | Phase 04/06    |
-| `/privacy`             | Privacy notice incl. data retention and contacts                            | main                                       | Phase 04       |
-| `*`                    | Not found                                                                   | main                                       | P01            |
+| Path                   | Screen                                                                     | Bundle                                     | Status      |
+| ---------------------- | -------------------------------------------------------------------------- | ------------------------------------------ | ----------- |
+| `/`                    | Landing: language choice, short intro, "Enter" CTA, 2D alternative link    | main                                       | P01         |
+| `/experience`          | 3D experience (current scene from store)                                   | lazy `experience` chunk (+ `three`, `r3f`) | Implemented |
+| `/experience/:sceneId` | Deep link into a scene (validated against `SCENE_IDS`, unknown → exterior) | lazy                                       | Phase 04    |
+| `/courses`             | 2D course list (also used as non-WebGL fallback and for SEO)               | lazy                                       | Phase 04    |
+| `/courses/:slug`       | Course detail (published only)                                             | lazy                                       | Phase 04    |
+| `/trial-lesson`        | Booking form (standalone, also opened as a sheet in 3D)                    | lazy                                       | Phase 04/06 |
+| `/privacy`             | Privacy notice incl. data retention and contacts                           | main                                       | Phase 04    |
+| `*`                    | Not found                                                                  | main                                       | P01         |
 
 Locale is **not** in the path in v1 (single-page experience, locale in store + `localStorage`, `lang` attribute updated).
 If SEO for course pages becomes a requirement, `/:locale/courses/...` with pre-rendering is added (decision deferred to

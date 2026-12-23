@@ -1,5 +1,6 @@
 import { SCENE_IDS } from '@itla/shared-types';
 import { SceneDefinitionSchema, type QualityBudget, type SceneDefinition } from './schema.js';
+import { closestPointInArea } from './walk.js';
 
 export interface RegistryIssue {
   sceneId: string;
@@ -9,8 +10,8 @@ export interface RegistryIssue {
 const BUDGET_KEYS: (keyof QualityBudget)[] = ['triangles', 'drawCalls', 'textureMemoryMB', 'transferSizeMB'];
 
 /**
- * Structural validation of the scene registry. Used by unit tests and (Phase 02+) by the asset pipeline to check that
- * exported GLBs contain every declared entry point / interactive object.
+ * Structural validation of the scene registry. Used by unit tests; academy-model.test.ts additionally checks
+ * the walk areas against the exported GLB geometry.
  */
 export function validateSceneRegistry(registry: readonly SceneDefinition[]): RegistryIssue[] {
   const issues: RegistryIssue[] = [];
@@ -68,13 +69,25 @@ export function validateSceneRegistry(registry: readonly SceneDefinition[]): Reg
       issues.push({ sceneId: scene.id, message: 'camera near plane must be smaller than far plane' });
     }
 
-    const { widthM, depthM } = scene.dimensions;
-    for (const entry of scene.entryPoints) {
-      const [x, , z] = entry.position;
-      if (Math.abs(x) > widthM / 2 || Math.abs(z) > depthM / 2) {
+    for (const viewpoint of scene.viewpoints) {
+      if (!entryIds.includes(viewpoint.entryPointId)) {
         issues.push({
           sceneId: scene.id,
-          message: `entry point "${entry.id}" lies outside the scene bounds`,
+          message: `viewpoint targets missing entry point "${viewpoint.entryPointId}"`,
+        });
+      }
+    }
+
+    for (const entry of scene.entryPoints) {
+      const [x, y, z] = entry.position;
+      const onFloor = scene.walkAreas.some((area) => {
+        const p = closestPointInArea(area, x, z);
+        return Math.hypot(p.x - x, p.z - z) < 0.01 && Math.abs(p.y - y) < 0.05;
+      });
+      if (!onFloor) {
+        issues.push({
+          sceneId: scene.id,
+          message: `entry point "${entry.id}" does not stand on a walk area of the scene`,
         });
       }
     }
