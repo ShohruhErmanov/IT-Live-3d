@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { SCENE_IDS } from '@itla/shared-types';
 import { SCENE_REGISTRY, getScene } from './registry.js';
-import { validateSceneRegistry } from './validate.js';
+import { ROOM_REGISTRY, getRoom } from './rooms.js';
+import { GUIDED_TOUR } from './tour.js';
+import { validateRooms, validateSceneRegistry } from './validate.js';
 
 describe('scene registry', () => {
   it('is structurally valid', () => {
@@ -42,5 +44,47 @@ describe('scene registry', () => {
       { ...hall, entryPoints: [{ ...first!, position: [0, 9, 0] as [number, number, number] }, ...rest] },
     ];
     expect(validateSceneRegistry(broken).some((i) => i.message.includes('walk area'))).toBe(true);
+  });
+});
+
+describe('rooms and guided tour', () => {
+  it('refer only to existing scenes, entry points, exits and objects', () => {
+    expect(validateRooms(SCENE_REGISTRY, ROOM_REGISTRY, GUIDED_TOUR)).toEqual([]);
+  });
+
+  it('describes every documented room once', () => {
+    expect(ROOM_REGISTRY.map((room) => room.id)).toEqual([
+      'entrance',
+      'staircase',
+      'hall',
+      'reception',
+      'hr-room',
+      'claude-room',
+      'scratch-room',
+      'room-7',
+      'study-room',
+      'kitchen',
+    ]);
+  });
+
+  it('every viewpoint that shows an unseen room has a room entry marked the same way', () => {
+    for (const { entryPointId, interior } of getScene('hall').viewpoints) {
+      expect(ROOM_REGISTRY.find((r) => r.entryPointId === entryPointId)?.interior).toBe(interior);
+    }
+  });
+
+  it('detects tour stops and objects without a real place', () => {
+    const [stop] = GUIDED_TOUR;
+    const invented = [{ ...stop!, id: 'project-gallery', roomId: 'project-gallery' }];
+    expect(validateRooms(SCENE_REGISTRY, ROOM_REGISTRY, invented)).toHaveLength(1);
+    const wrongObject = [
+      { ...getRoom('kitchen'), interactionPoints: ['hall-door', 'counter', 'video-wall'] },
+    ];
+    const rooms = ROOM_REGISTRY.map((r) => (r.id === 'kitchen' ? wrongObject[0]! : r));
+    expect(
+      validateRooms(SCENE_REGISTRY, rooms, [])
+        .map((i) => i.message)
+        .join(),
+    ).toContain('video-wall');
   });
 });

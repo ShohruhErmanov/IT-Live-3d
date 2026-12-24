@@ -22,6 +22,8 @@ use quick replies; the assistant summarizes what it understood before recommendi
 
 ## 4. Guided tour
 
+Implemented as a fixed route of five real places without a salesperson (`packages/scene-config/src/tour.ts`). The design:
+
 1. Assistant proposes a route based on the recommendation (e.g. academy-exterior → staircase → hall →
    study-room) computed with `findRoute`.
 2. At each stop: camera moves to a curated viewpoint (`FOCUS_OBJECT`), short explanation (≤ 3 sentences), offer to play

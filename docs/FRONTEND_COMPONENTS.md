@@ -4,26 +4,26 @@ Status legend: **P01** exists now · later phases are planned.
 
 ## 1. App & layout
 
-| Component            | Responsibility                                        | Status   |
-| -------------------- | ----------------------------------------------------- | -------- |
-| `App`                | Router creation, lazy experience route                | P01      |
-| `AppErrorBoundary`   | Global fallback UI                                    | P01      |
-| `SceneErrorBoundary` | Canvas-only fallback → 2D mode                        | Phase 04 |
-| `ExperienceLayout`   | Layout zones (DESIGN_SYSTEM §5), responsive switching | Phase 04 |
+| Component            | Responsibility                                        | Status      |
+| -------------------- | ----------------------------------------------------- | ----------- |
+| `App`                | Router creation, lazy experience route                | P01         |
+| `AppErrorBoundary`   | Global fallback UI                                    | P01         |
+| `SceneErrorBoundary` | Canvas-only fallback with a reload button             | Implemented |
+| `ExperienceLayout`   | Layout zones (DESIGN_SYSTEM §5), responsive switching | Phase 04    |
 
 ## 2. Experience (3D host)
 
-| Component         | Responsibility                                                                 | Status                 |
-| ----------------- | ------------------------------------------------------------------------------ | ---------------------- |
-| `ExperiencePage`  | Hosts `<Canvas>`, decides which modules are loaded and visible                 | Implemented            |
-| `PlacesPanel`     | Current place, exits and viewpoints as buttons                                 | Implemented            |
-| `WalkButtons`     | Hold-to-walk buttons on touch screens                                          | Implemented            |
-| `SceneRoot`       | Bridges R3F to managers; single frame loop                                     | Phase 04               |
-| `LoadingOverlay`  | Asset progress, "continue in 2D" option                                        | Phase 04               |
-| `RoomPanel`       | Room title, exits, interactive object list (accessible mirror of the 3D world) | Phase 04 (P01 partial) |
-| `MiniMap`         | Floor map with rooms, current position                                         | Phase 04               |
-| `VirtualJoystick` | Mobile movement input                                                          | Phase 04               |
-| `QualityToggle`   | Desktop/mobile tier override, shows downgrade notices                          | Phase 04               |
+| Component        | Responsibility                                                                               | Status      |
+| ---------------- | -------------------------------------------------------------------------------------------- | ----------- |
+| `ExperiencePage` | Hosts `<Canvas>`, decides which modules are loaded and visible                               | Implemented |
+| `WelcomeScreen`  | Loading progress, controls, choice between free walk and tour                                | Implemented |
+| `RoomPanel`      | Current place, all rooms, interactive objects as buttons (accessible mirror of the 3D world) | Implemented |
+| `BottomPanel`    | Object card, tour card, led walk with "Skip", prompt for the object in view                  | Implemented |
+| `Joystick`       | Walking on touch screens                                                                     | Implemented |
+| `RoomDirectory`  | Text list of the rooms when WebGL is missing                                                 | Implemented |
+| `ErrorScreen`    | Load error with retry, lost graphics with reload                                             | Implemented |
+| `MiniMap`        | Floor map with rooms, current position                                                       | Planned     |
+| `QualityToggle`  | Desktop/mobile tier override, shows downgrade notices                                        | Phase 04    |
 
 ## 3. Assistant
 

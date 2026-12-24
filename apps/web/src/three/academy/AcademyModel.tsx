@@ -1,56 +1,40 @@
-import { Suspense, useEffect, useMemo } from 'react';
-import { useLoader } from '@react-three/fiber';
-import { Mesh, TextureLoader, type MeshStandardMaterial } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { useEffect } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import type { AcademyModule } from '@itla/scene-config';
-import { lightmapUrl, moduleUrl } from '../assets/modules';
-import { applyLightmap, isBaked, prepareLightmap } from './lightmap';
+import { useAssetStore, type LoadedModule } from '../assets/asset-store';
+import { swingDoors } from './door-motion';
 
-interface ModuleProps {
-  id: AcademyModule;
-  visible: boolean;
-  onReady: (id: AcademyModule) => void;
-}
+function ModuleMesh({ module, visible }: { module: LoadedModule; visible: boolean }) {
+  const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const scene = useThree((s) => s.scene);
+  const invalidate = useThree((s) => s.invalidate);
 
-function ModuleMesh({ id, visible, onReady }: ModuleProps) {
-  const gltf = useLoader(GLTFLoader, moduleUrl(id));
-  const lightMap = useLoader(TextureLoader, lightmapUrl(id));
-
-  const model = useMemo(() => {
-    prepareLightmap(lightMap);
-    gltf.scene.traverse((object) => {
-      if (!(object instanceof Mesh)) return;
-      object.matrixAutoUpdate = false;
-      const material = object.material as MeshStandardMaterial;
-      if (isBaked(material)) {
-        // Meshes with several materials are loaded as a group that carries the extras.
-        const extras = { ...object.parent?.userData, ...object.userData };
-        applyLightmap(material, lightMap, extras.itla_light_scale as number);
-      }
-      // Thin panes need no separate back pass; drawing them once halves their cost.
-      if (material.transparent) material.forceSinglePass = true;
+  // Prepares shaders while the module is still hidden, so that entering a room does not stop the picture.
+  useEffect(() => {
+    invalidate();
+    gl.compileAsync(module.model, camera, scene).catch((error: unknown) => {
+      console.warn('Shaders could not be prepared in advance', error);
     });
-    return gltf.scene;
-  }, [gltf, lightMap]);
+  }, [camera, gl, invalidate, module, scene]);
 
-  useEffect(() => onReady(id), [id, onReady]);
+  useFrame((state, frameTime) => {
+    if (visible && swingDoors(module.doors, Math.min(frameTime, 0.05))) state.invalidate();
+  });
 
-  return <primitive object={model} visible={visible} />;
+  return <primitive object={module.model} visible={visible} />;
 }
 
 interface Props {
-  /** Modules that should be in memory. */
-  mounted: readonly AcademyModule[];
   /** Modules that can be seen from the active scene. */
   visible: readonly AcademyModule[];
-  onReady: (id: AcademyModule) => void;
 }
 
 /** The academy building. All modules share one origin, so they need no placement. */
-export function AcademyModel({ mounted, visible, onReady }: Props) {
-  return mounted.map((id) => (
-    <Suspense key={id} fallback={null}>
-      <ModuleMesh id={id} visible={visible.includes(id)} onReady={onReady} />
-    </Suspense>
-  ));
+export function AcademyModel({ visible }: Props) {
+  const modules = useAssetStore((s) => s.modules);
+  return Object.entries(modules).map(
+    ([id, { loaded }]) =>
+      loaded && <ModuleMesh key={id} module={loaded} visible={visible.includes(id as AcademyModule)} />,
+  );
 }

@@ -50,6 +50,9 @@ flowchart LR
 
 ## Phase 04 — Interactive 3D Experience
 
+The foundation was built on 24 December 2026 under the name "Phase 03"
+([report](PHASE_03_INTERACTIVE_3D_REPORT.md)). Open: character, courses, lessons, projects and booking screens, map, real devices.
+
 |              |                                                                                                                                                                                                                                                                                               |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Objectives   | Real scenes and character in the web app with managers, navigation modes, content sheets, 2D fallback                                                                                                                                                                                         |

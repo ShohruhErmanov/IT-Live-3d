@@ -1,5 +1,5 @@
 import type { SceneId } from '@itla/shared-types';
-import type { QualityBudget, SceneDefinition, WalkArea } from './schema.js';
+import type { Interaction, InteractiveObject, QualityBudget, SceneDefinition, WalkArea } from './schema.js';
 
 /**
  * Scene registry — single source of truth for places, walking space and budgets.
@@ -50,6 +50,35 @@ function entry(
 ): SceneDefinition['entryPoints'][number] {
   return { id, position: [x, r(height), r(-y)], yawDeg, pitchDeg };
 }
+
+/** `height` is measured from the street level, like every height in the model. */
+function object(
+  id: string,
+  kind: InteractiveObject['kind'],
+  [x, y]: [number, number],
+  height: number,
+  description: string,
+  interaction?: Interaction,
+  markerOffsetM?: number,
+): InteractiveObject {
+  return {
+    id,
+    kind,
+    description,
+    position: [x, r(height), r(-y)],
+    ...(interaction && { interaction }),
+    ...(markerOffsetM !== undefined && { markerOffsetM }),
+  };
+}
+
+/** Height of the name signs on the glass doors. */
+const SIGN = F + 1.58;
+
+/** Marker position that leaves the sign readable. */
+const BELOW_SIGN = -0.17;
+
+const roomFront = (roomId: string): Interaction => ({ type: 'room', roomId, reachM: 2.6, fovDeg: 32 });
+const through = (exitId: string, reachM = 2.4): Interaction => ({ type: 'exit', exitId, reachM });
 
 /** Walking line of the staircase: 23 risers, two quarter turns to the right. */
 const STAIR_LINE: [x: number, y: number, risers: number][] = [
@@ -122,8 +151,74 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
     camera: { mode: 'first-person', fovDeg: 60, near: 0.05, far: 300, eyeHeightM: 1.6 },
     lighting: { strategy: 'baked-lightmap', environmentMap: 'procedural/sky', shadows: 'baked-only' },
     interactiveObjects: [
-      { id: 'main-entrance', kind: 'door', description: 'Glass double door to the stairs.' },
-      { id: 'academy-sign', kind: 'info-point', description: 'iTlive sign on the facade.' },
+      object(
+        'main-entrance',
+        'door',
+        [-2.03, -7.87],
+        1.2,
+        'Glass double door to the stairs.',
+        through('main-entrance', 4),
+      ),
+      object(
+        'academy-sign',
+        'info-point',
+        [-2.04, -10.1],
+        3.71,
+        'iTlive letters on the canopy.',
+        {
+          type: 'inspect',
+          title: { uz: 'iTlive belgisi', ru: 'Вывеска iTlive', en: 'iTlive sign' },
+          text: {
+            uz: 'Akademiya eshigi aynan shu yozuv ostida. Zinapoya yuqori qavatga, akademiya xonalariga olib chiqadi.',
+            ru: 'Вход в академию — прямо под этой вывеской. Лестница ведёт на верхний этаж, к помещениям академии.',
+            en: 'The entrance to the academy is right below these letters. The stairs lead to its rooms on the upper floor.',
+          },
+          reachM: 9,
+          fovDeg: 26,
+          standAt: [-2.6, -0.5, 15.5],
+        },
+        -0.4,
+      ),
+      object(
+        'opening-hours',
+        'info-point',
+        [-2.45, -7.88],
+        1.57,
+        'Plate with the opening hours on the door.',
+        {
+          type: 'inspect',
+          title: { uz: 'Ish vaqti lavhasi', ru: 'Табличка с часами работы', en: 'Opening hours plate' },
+          text: {
+            uz: "Eshikdagi lavha fotosuratdan ko'chirilgan. Kelishdan oldin ish vaqtini akademiyadan so'rab oling.",
+            ru: 'Табличка на двери воспроизведена по фотографии. Перед визитом уточните часы работы в академии.',
+            en: 'The plate on the door is copied from a photo. Please check the hours with the academy before you visit.',
+          },
+          reachM: 2.6,
+          fovDeg: 18,
+          standAt: [-2.45, 0, 9.7],
+        },
+        -0.36,
+      ),
+      object(
+        'street-pylon',
+        'info-point',
+        [-5.03, -9.35],
+        1.6,
+        'Red iTlive pylon left of the steps.',
+        {
+          type: 'inspect',
+          title: { uz: "Ko'chadagi ustun", ru: 'Стела у входа', en: 'Pylon by the steps' },
+          text: {
+            uz: "Zinapoyaning chap tomonidagi ustun akademiyani ko'chadan topishga yordam beradi.",
+            ru: 'Стела слева от ступеней помогает найти академию с улицы.',
+            en: 'The pylon left of the steps helps you find the academy from the street.',
+          },
+          reachM: 5,
+          fovDeg: 26,
+          standAt: [-4.6, -0.5, 12.8],
+        },
+        -0.55,
+      ),
     ],
     loading: { strategy: 'preload', prefetch: ['staircase'] },
     budgets: {
@@ -159,7 +254,16 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
     ],
     camera: INTERIOR_CAMERA,
     lighting: INTERIOR_LIGHTING,
-    interactiveObjects: [],
+    interactiveObjects: [
+      object(
+        'street-door',
+        'door',
+        [-2.03, -7.87],
+        1.2,
+        'Glass double door, from inside.',
+        through('exit-street'),
+      ),
+    ],
     loading: { strategy: 'on-enter', prefetch: ['hall'] },
     budgets: INTERIOR_BUDGET,
   },
@@ -224,12 +328,75 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
     camera: INTERIOR_CAMERA,
     lighting: INTERIOR_LIGHTING,
     interactiveObjects: [
-      {
-        id: 'salesperson-anchor',
-        kind: 'character-anchor',
-        description: 'Provisional greeting position next to reception (GLB node salesperson_spawn).',
-      },
-      { id: 'reception-door', kind: 'door', description: 'Glass door signed RECEPTION, number 0.' },
+      object(
+        'salesperson-anchor',
+        'character-anchor',
+        [1.55, -4.95],
+        F,
+        'Provisional greeting position next to reception (GLB node salesperson_spawn), reserved for the assistant.',
+      ),
+      object(
+        'reception-door',
+        'door',
+        [-0.02, -5.94],
+        SIGN,
+        'Door signed RECEPTION, 0.',
+        roomFront('reception'),
+        BELOW_SIGN,
+      ),
+      object(
+        'hr-room-door',
+        'door',
+        [2.08, -5.94],
+        SIGN,
+        'Door signed HR, number 1.',
+        roomFront('hr-room'),
+        BELOW_SIGN,
+      ),
+      object(
+        'claude-room-door',
+        'door',
+        [-1.69, -0.09],
+        SIGN,
+        'Door signed Claude, 2.',
+        roomFront('claude-room'),
+        BELOW_SIGN,
+      ),
+      object(
+        'scratch-room-door',
+        'door',
+        [2.95, 1.53],
+        SIGN,
+        'Door signed Scratch, 5.',
+        roomFront('scratch-room'),
+        BELOW_SIGN,
+      ),
+      object(
+        'room-7-door',
+        'door',
+        [8.71, -1.61],
+        F + 1.88,
+        'Door with number 7, no name.',
+        roomFront('room-7'),
+        BELOW_SIGN,
+      ),
+      object(
+        'study-room-door',
+        'door',
+        [5.83, -3.32],
+        F + 1.4,
+        'Open glass door.',
+        through('door-study-room'),
+      ),
+      object(
+        'kitchen-door',
+        'door',
+        [-7.53, 0.93],
+        SIGN,
+        'Glass door signed Kitchen.',
+        through('door-kitchen'),
+        BELOW_SIGN,
+      ),
     ],
     loading: { strategy: 'on-enter', prefetch: ['study-room', 'kitchen'] },
     budgets: INTERIOR_BUDGET,
@@ -262,10 +429,64 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
     walkAreas: [
       floor('study-room-door', [4.98, 6.56], [-3.45, -3.15], F),
       floor('west-aisle', [6.21, 6.78], [-7.75, -3.1], F),
+      floor('door-side', [6.21, 7.25], [-3.42, -3.15], F),
+      floor('window-side', [6.36, 7.35], [-8.24, -7.62], F),
     ],
     camera: INTERIOR_CAMERA,
     lighting: INTERIOR_LIGHTING,
-    interactiveObjects: [],
+    interactiveObjects: [
+      object(
+        'hall-door',
+        'door',
+        [5.83, -3.32],
+        F + 1.4,
+        'Open glass door, from inside.',
+        through('door-hall'),
+      ),
+      object('laptop', 'info-point', [8.11, -4.85], F + 0.86, 'Open laptop on the table by the aisle.', {
+        type: 'inspect',
+        title: { uz: 'Ish joyi', ru: 'Рабочее место', en: 'Workplace' },
+        text: {
+          uz: 'Uzun stollarda bir necha kishi yonma-yon ishlaydi. Noutbuk va stollar fotosuratdagi joyida turibdi.',
+          ru: 'За длинными столами работают рядом несколько человек. Ноутбук и столы стоят так же, как на фотографии.',
+          en: 'Several people work side by side at the long tables. The laptop and the tables stand where the photos show them.',
+        },
+        reachM: 2.4,
+        fovDeg: 28,
+        standAt: [6.7, F, 4.85],
+      }),
+      object('bookshelf', 'info-point', [6.03, -8.49], F + 1.15, 'Shelf with books and flower pots.', {
+        type: 'inspect',
+        title: { uz: 'Kitob javoni', ru: 'Книжная полка', en: 'Bookshelf' },
+        text: {
+          uz: 'Deraza yonidagi javonda kitoblar va gul tuvaklari turadi.',
+          ru: 'На полке у окна стоят книги и цветы.',
+          en: 'The shelf by the window holds books and flower pots.',
+        },
+        reachM: 2.6,
+        fovDeg: 38,
+        standAt: [6.78, F, 7.6],
+      }),
+      object(
+        'street-window',
+        'info-point',
+        [6.45, -8.78],
+        F + 1.5,
+        'Full-height glazing towards the street.',
+        {
+          type: 'inspect',
+          title: { uz: "Ko'chaga qaragan oyna", ru: 'Окно на улицу', en: 'Street window' },
+          text: {
+            uz: "Bu baland oynalar akademiyaga kirgan ko'changizga qaraydi.",
+            ru: 'Эти высокие окна выходят на улицу, с которой вы вошли.',
+            en: 'These tall windows look out on the street you came from.',
+          },
+          reachM: 2.6,
+          fovDeg: 50,
+          standAt: [6.7, F, 7.5],
+        },
+      ),
+    ],
     loading: { strategy: 'on-enter', prefetch: ['hall'] },
     budgets: INTERIOR_BUDGET,
   },
@@ -286,7 +507,21 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
     ],
     camera: INTERIOR_CAMERA,
     lighting: INTERIOR_LIGHTING,
-    interactiveObjects: [],
+    interactiveObjects: [
+      object('hall-door', 'door', [-7.55, 0.93], F + 1.4, 'Glass door, from inside.', through('door-hall')),
+      object('counter', 'info-point', [-9.4, 0.12], F + 0.85, 'Narrow counter with four chairs.', {
+        type: 'inspect',
+        title: { uz: 'Oshxona stoli', ru: 'Барная стойка', en: 'Kitchen counter' },
+        text: {
+          uz: "Tor stol yonida to'rtta stul bor, narigi tomonda lavabo va idishlar uchun shkaf turadi.",
+          ru: 'У узкой стойки четыре стула, дальше — мойка и шкаф для посуды.',
+          en: 'Four chairs stand at the narrow counter, with the sink and a cupboard beyond it.',
+        },
+        reachM: 2.4,
+        fovDeg: 45,
+        standAt: [-8.3, F, -0.9],
+      }),
+    ],
     loading: { strategy: 'on-enter', prefetch: ['hall'] },
     budgets: INTERIOR_BUDGET,
   },

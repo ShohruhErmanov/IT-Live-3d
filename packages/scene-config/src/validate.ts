@@ -1,5 +1,13 @@
 import { SCENE_IDS } from '@itla/shared-types';
-import { SceneDefinitionSchema, type QualityBudget, type SceneDefinition } from './schema.js';
+import {
+  RoomSchema,
+  SceneDefinitionSchema,
+  TourStopSchema,
+  type QualityBudget,
+  type Room,
+  type SceneDefinition,
+  type TourStop,
+} from './schema.js';
 import { closestPointInArea } from './walk.js';
 
 export interface RegistryIssue {
@@ -40,6 +48,15 @@ export function validateSceneRegistry(registry: readonly SceneDefinition[]): Reg
     const objectIds = scene.interactiveObjects.map((o) => o.id);
     if (new Set(objectIds).size !== objectIds.length) {
       issues.push({ sceneId: scene.id, message: 'duplicate interactive object id' });
+    }
+
+    for (const { id, interaction } of scene.interactiveObjects) {
+      if (interaction?.type === 'exit' && !scene.exits.some((e) => e.id === interaction.exitId)) {
+        issues.push({
+          sceneId: scene.id,
+          message: `object "${id}" uses missing exit "${interaction.exitId}"`,
+        });
+      }
     }
 
     for (const exit of scene.exits) {
@@ -93,5 +110,72 @@ export function validateSceneRegistry(registry: readonly SceneDefinition[]): Reg
     }
   }
 
+  return issues;
+}
+
+export interface RoomIssue {
+  /** Room or tour stop. */
+  id: string;
+  message: string;
+}
+
+/** Checks that rooms and tour stops only refer to things that exist in the scene registry. */
+export function validateRooms(
+  registry: readonly SceneDefinition[],
+  rooms: readonly Room[],
+  tour: readonly TourStop[],
+): RoomIssue[] {
+  const issues: RoomIssue[] = [];
+  const report = (id: string, message: string) => issues.push({ id, message });
+  const schemaIssues = (
+    id: string,
+    result: { error?: { issues: { path: PropertyKey[]; message: string }[] } | undefined },
+  ) =>
+    result.error?.issues.forEach((issue) =>
+      report(id, `${issue.path.map(String).join('.')}: ${issue.message}`),
+    );
+
+  const roomIds = rooms.map((room) => room.id);
+  roomIds.filter((id, i) => roomIds.indexOf(id) !== i).forEach((id) => report(id, 'duplicate room id'));
+
+  for (const room of rooms) {
+    schemaIssues(room.id, RoomSchema.safeParse(room));
+    const scene = registry.find((candidate) => candidate.id === room.sceneId);
+    if (!scene) {
+      report(room.id, `unknown scene "${room.sceneId}"`);
+      continue;
+    }
+    if (!scene.entryPoints.some((e) => e.id === room.entryPointId)) {
+      report(room.id, `missing entry point "${room.entryPointId}"`);
+    }
+    if (room.exitId && !scene.exits.some((e) => e.id === room.exitId)) {
+      report(room.id, `missing exit "${room.exitId}"`);
+    }
+    for (const objectId of room.interactionPoints) {
+      if (!scene.interactiveObjects.some((o) => o.id === objectId && o.interaction)) {
+        report(room.id, `interaction point "${objectId}" is not a usable object of scene "${scene.id}"`);
+      }
+    }
+  }
+
+  for (const scene of registry) {
+    for (const { id, interaction } of scene.interactiveObjects) {
+      if (!interaction) continue;
+      if (interaction.type === 'room' && !roomIds.includes(interaction.roomId)) {
+        report(id, `object shows unknown room "${interaction.roomId}"`);
+      }
+      const owners = rooms.filter((r) => r.sceneId === scene.id && r.interactionPoints.includes(id));
+      if (owners.length !== 1) report(id, `object belongs to ${owners.length} rooms, expected 1`);
+    }
+  }
+
+  for (const stop of tour) {
+    schemaIssues(stop.id, TourStopSchema.safeParse(stop));
+    if (!roomIds.includes(stop.roomId)) report(stop.id, `tour stop in unknown room "${stop.roomId}"`);
+    for (const [locale, text] of Object.entries(stop.text)) {
+      const sentences = text.split(/[.!?](?:\s|$)/).filter(Boolean).length;
+      if (sentences > 3) report(stop.id, `${locale}: ${sentences} sentences, at most 3 allowed`);
+    }
+  }
   return issues;
 }

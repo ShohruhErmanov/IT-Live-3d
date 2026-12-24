@@ -10,6 +10,7 @@ pnpm academy:3d textures           # regenerate textures and signs
 pnpm academy:3d bake               # lightmaps (about 7 min on an RTX 4060 Laptop)
 pnpm academy:3d render             # final Cycles renders
 pnpm academy:3d match              # renders from the photo viewpoints
+pnpm academy:web                   # compressed files for the web app (blender/exports/web)
 pnpm validate:glb                  # Khronos glTF-Validator on every export
 ```
 
@@ -57,17 +58,19 @@ alpha-tested (`MASK`) so that they do not fight with the glass behind them.
 ## 5. Dependencies
 
 Textures are embedded (15 JPEG, 15 PNG in the combined file); no external files are needed. The only extension used is
-`KHR_materials_emissive_strength`, which three.js reads natively. No Draco, Meshopt or KTX2 decoder is needed yet.
+`KHR_materials_emissive_strength`, which three.js reads natively. This describes `rooms/` and `academy/`; the files in
+`web/` add Meshopt, quantization and WebP.
 
 ## 6. Integration in React Three Fiber
 
 Implemented in `apps/web/src/three/academy` ([THREE_JS_ARCHITECTURE §6](THREE_JS_ARCHITECTURE.md)):
 
-1. `vite-academy-assets.ts` serves `blender/exports/rooms` in development and copies it into the build. Set `VITE_ASSET_BASE_URL`
+1. `vite-academy-assets.ts` serves `blender/exports/web` in development and copies it into the build. Set `VITE_ASSET_BASE_URL`
    once the files are on object storage.
 2. Light: the lightmaps; a procedural sky or room environment adds reflections only.
 3. `back-rooms.glb` stays loaded together with the hall, because its shells are visible through the glass.
-4. Before production: `gltf-transform` (dedup, Meshopt, KTX2).
+4. `scripts/optimize-web-assets.mjs` makes the web files: Meshopt, shared WebP textures, meshes joined by material, door leaves as
+   own nodes. A test fails when they are older than the exports. KTX2 is still open (needs `toktx`).
 
 ## 7. Validation
 

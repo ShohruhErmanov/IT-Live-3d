@@ -76,14 +76,17 @@ converts (verified by the diagnostic: Blender `(x, y, z)` → glTF `(x, z, −y)
 
 ## 6. Current state
 
-Implemented (`apps/web/src/three/`):
+Implemented in Phase 03 (`apps/web/src/three/`), as small modules instead of manager classes; details and measurements in
+[PHASE_03_INTERACTIVE_3D_REPORT](PHASE_03_INTERACTIVE_3D_REPORT.md):
 
-- `academy/AcademyModel.tsx`: loads the modules of the active scene, then those of its neighbours, and shows only what the
-  scene lists.
-- `academy/AcademyLighting.tsx`: procedural sky and room environment for reflections. There are no lamps or shadow maps.
-- `academy/lightmap.ts`: applies the baked lightmap of each module, which holds all diffuse light.
-- `navigation/WalkControls.tsx`: first-person walking on the registry's walk areas (`resolveWalk` in
-  `@itla/scene-config`); the canvas renders on demand, so a still picture costs nothing.
-- `navigation/scene-graph.ts`: pure navigation logic over the registry.
+| Manager above      | Implementation                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| SceneManager       | `state/experience-store.ts` (place, journeys, tour) and `academy/AcademyModel.tsx` (visible modules)                |
+| AssetManager       | `assets/asset-store.ts`: progress, one retry, errors. The whole building stays loaded; nothing is disposed (6.5 MB) |
+| Camera, Navigation | `navigation/WalkControls.tsx` with `body.ts` (gravity) and `route-follower.ts` (led walks)                          |
+| LightingManager    | `academy/AcademyLighting.tsx` (reflections only) and `academy/lightmap.ts` (all diffuse light)                      |
+| InteractionManager | `interaction/`: picks by angle and distance, markers, clicks                                                        |
+| PerformanceManager | `performance/AdaptiveResolution.tsx`: lowers the resolution only                                                    |
+| Event bus          | `experience-events.ts` (facts) and `experience-actions.ts` (assistant commands)                                     |
 
-The managers above, asset disposal, KTX2 / Meshopt and adaptive quality are **design only** and follow in Phase 04.
+The canvas renders on demand, so a still picture costs nothing. The CharacterManager and KTX2 are still design only.

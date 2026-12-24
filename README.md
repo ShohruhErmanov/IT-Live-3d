@@ -2,7 +2,7 @@
 
 Interactive 3D virtual academy with an AI-powered first-contact salesperson (Uzbek / Russian / English).
 
-> **Status: Phase 02.** The web app shows a walkable model of the real academy, reconstructed from photos (sizes estimated,
+> **Status: Phase 03** ([report](docs/PHASE_03_INTERACTIVE_3D_REPORT.md)): free walk and guided tour in the browser. The web app shows a walkable model of the real academy, reconstructed from photos (sizes estimated,
 > see [the report](docs/PHASE_02_3D_RECONSTRUCTION_REPORT.md)). The character, the AI conversation and business features are
 > **not implemented yet** (see [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)). No real academy data (courses, prices, schedules,
 > instructors) is included — it will be managed by staff in the admin app.

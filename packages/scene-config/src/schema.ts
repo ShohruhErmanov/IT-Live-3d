@@ -78,11 +78,86 @@ export const INTERACTIVE_OBJECT_KINDS = [
   'booking-desk',
 ] as const;
 
+/** What happens when the visitor uses an object. Every variant has a real effect; content that does not exist is left out. */
+export const InteractionSchema = z.discriminatedUnion('type', [
+  /** Turns to the object, zooms in and shows a short text. */
+  z.object({
+    type: z.literal('inspect'),
+    title: LocalizedTextSchema,
+    text: LocalizedTextSchema,
+    /** Distance from which the object can be used. */
+    reachM: z.number().positive(),
+    /** Field of view while looking at it. */
+    fovDeg: z.number().min(10).max(60),
+    /** Good place to stand, for visitors who choose the object from the list. */
+    standAt: Vec3Schema,
+  }),
+  /** Shows the card of a room (its texts are in ROOM_REGISTRY). */
+  z.object({
+    type: z.literal('room'),
+    roomId: SceneObjectIdSchema,
+    reachM: z.number().positive(),
+    fovDeg: z.number().min(10).max(60),
+  }),
+  /** Walks through an exit of the scene. */
+  z.object({
+    type: z.literal('exit'),
+    exitId: SceneObjectIdSchema,
+    reachM: z.number().positive(),
+  }),
+]);
+export type Interaction = z.infer<typeof InteractionSchema>;
+
 export const InteractiveObjectSchema = z.object({
   id: SceneObjectIdSchema,
   kind: z.enum(INTERACTIVE_OBJECT_KINDS),
   description: z.string().min(1),
+  /** Middle of the object, or of the sign that stands for it. */
+  position: Vec3Schema,
+  /** Moves the marker up (+) or down (-) from the middle, so that it does not cover the lettering of a sign. */
+  markerOffsetM: z.number().min(-1).max(1).optional(),
+  /** Missing = reserved place that the visitor does not see (e.g. where the future assistant will stand). */
+  interaction: InteractionSchema.optional(),
 });
+export type InteractiveObject = z.infer<typeof InteractiveObjectSchema>;
+
+export const ROOM_CATEGORIES = [
+  'entrance',
+  'circulation',
+  'reception',
+  'administration',
+  'classroom',
+  'coworking',
+  'service',
+  /** The purpose is not known to the project. */
+  'unspecified',
+] as const;
+
+/** A room of the academy as visitors know it. Several rooms can belong to one scene (rooms 0, 1, 2, 5, 7 are fronts in the hall). */
+export const RoomSchema = z.object({
+  id: SceneObjectIdSchema,
+  name: LocalizedTextSchema,
+  description: LocalizedTextSchema,
+  category: z.enum(ROOM_CATEGORIES),
+  sceneId: SceneIdSchema,
+  /** `unseen`: only the front is modelled, the interior was never photographed. */
+  interior: z.enum(['modelled', 'unseen']),
+  /** Where a visitor arrives. */
+  entryPointId: SceneObjectIdSchema,
+  /** Exit of the scene through which the visitor leaves; null for fronts, where nobody goes in. */
+  exitId: SceneObjectIdSchema.nullable(),
+  /** Interactive objects of the scene that belong to the room. */
+  interactionPoints: z.array(SceneObjectIdSchema),
+});
+export type Room = z.infer<typeof RoomSchema>;
+
+export const TourStopSchema = z.object({
+  id: SceneObjectIdSchema,
+  roomId: SceneObjectIdSchema,
+  /** At most three sentences (docs/UX_FLOWS.md §4). */
+  text: LocalizedTextSchema,
+});
+export type TourStop = z.infer<typeof TourStopSchema>;
 
 export const SceneDefinitionSchema = z.object({
   id: SceneIdSchema,

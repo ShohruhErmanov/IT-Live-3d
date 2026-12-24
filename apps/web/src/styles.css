@@ -1,6 +1,10 @@
 @import 'tailwindcss';
 @import '@itla/ui/theme.css';
 
+html {
+  color-scheme: dark;
+}
+
 html,
 body,
 #root {

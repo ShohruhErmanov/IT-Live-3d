@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { AppErrorBoundary } from './AppErrorBoundary';
+import { AppErrorBoundary, UnexpectedError } from './AppErrorBoundary';
 import { LandingPage } from '../features/landing/LandingPage';
 
 // The 3D bundle (three.js + R3F) is only downloaded when the visitor enters the experience.
@@ -18,6 +18,8 @@ const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
   {
     path: '/experience',
+    // E.g. the 3D part of the app could not be downloaded.
+    errorElement: <UnexpectedError />,
     element: (
       <Suspense fallback={<FullScreenStatus text="Loading…" />}>
         <ExperiencePage />

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { SCENE_REGISTRY } from './registry.js';
+import { SCENE_REGISTRY, getScene } from './registry.js';
+import { ROOM_REGISTRY } from './rooms.js';
 import { ACADEMY_MODULES, type AcademyModule, type WalkArea } from './schema.js';
 import { closestPointInArea, resolveWalk, type WalkPosition, type WalkResult } from './walk.js';
 
@@ -170,6 +171,76 @@ describe('academy model', () => {
       expect([...problems].slice(0, 12)).toEqual([]);
     },
   );
+
+  const usable = SCENE_REGISTRY.flatMap((scene) =>
+    scene.interactiveObjects.flatMap((object) =>
+      object.interaction ? [{ scene, object, interaction: object.interaction }] : [],
+    ),
+  );
+  /** Something is in the way; the object itself may start up to 25 cm before its middle. */
+  const isBlocked = (eye: WalkPosition, [x, y, z]: readonly [number, number, number]) => {
+    const length = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+    const d = { x: (x - eye.x) / length, y: (y - eye.y) / length, z: (z - eye.z) / length };
+    const middle = { x: (eye.x + x) / 2, y: (eye.y + y) / 2, z: (eye.z + z) / 2 };
+    return near(triangles, middle, length / 2 + 0.1, length, length).some(
+      ({ triangle, material }) =>
+        !/Glass_Clear|Tinted/.test(material) && hit(eye, d, triangle) < length - 0.25,
+    );
+  };
+
+  it.each(
+    usable.map(
+      ({ scene, object, interaction }) => [`${scene.id}#${object.id}`, scene, object, interaction] as const,
+    ),
+  )('object "%s" can be seen and reached', (_, scene, object, interaction) => {
+    const [x, , z] = object.position;
+    const places = scene.walkAreas.flatMap(samples).filter((p) => {
+      const eye = { x: p.x, y: p.y + scene.camera.eyeHeightM, z: p.z };
+      const away = Math.hypot(eye.x - x, eye.y - object.position[1], eye.z - z);
+      return away <= interaction.reachM && !isBlocked(eye, object.position);
+    });
+    expect(places.length).toBeGreaterThan(0);
+  });
+
+  it('objects can be looked at from the place that belongs to them', () => {
+    for (const { scene, object, interaction } of usable) {
+      if (interaction.type !== 'inspect') continue;
+      const [x, y, z] = interaction.standAt;
+      const onFloor = scene.walkAreas.some((area) => {
+        const p = closestPointInArea(area, x, z);
+        return Math.hypot(p.x - x, p.z - z) < 0.01 && Math.abs(p.y - y) < 0.05;
+      });
+      expect(onFloor, object.id).toBe(true);
+      const eye = { x, y: y + scene.camera.eyeHeightM, z };
+      const [ox, oy, oz] = object.position;
+      expect(Math.hypot(ox - x, oy - eye.y, oz - z), object.id).toBeLessThan(interaction.reachM);
+      expect(isBlocked(eye, object.position), object.id).toBe(false);
+    }
+  });
+
+  it('objects lie on the exported geometry', () => {
+    const floating = usable.filter(({ object: { position } }) => {
+      const [x, y, z] = position;
+      return near(triangles, { x, y, z }, 0.2, 0.2, 0.2).length === 0;
+    });
+    // The glass leaf of the study room stands open: both sides of this door mark the empty doorway.
+    expect(floating.map(({ scene, object }) => `${scene.id}#${object.id}`)).toEqual([
+      'hall#study-room-door',
+      'study-room#hall-door',
+    ]);
+  });
+
+  it('the sign of an unseen room is in reach from its arrival point', () => {
+    for (const room of ROOM_REGISTRY.filter((r) => r.interior === 'unseen')) {
+      const scene = getScene(room.sceneId);
+      const [x, y, z] = scene.entryPoints.find((e) => e.id === room.entryPointId)!.position;
+      const object = scene.interactiveObjects.find((o) => o.id === room.interactionPoints[0])!;
+      const [ox, oy, oz] = object.position;
+      const eye = { x, y: y + scene.camera.eyeHeightM, z };
+      expect(Math.hypot(ox - x, oy - eye.y, oz - z), room.id).toBeLessThan(object.interaction!.reachM);
+      expect(isBlocked(eye, object.position), room.id).toBe(false);
+    }
+  });
 
   it('can be walked from the street to every place', () => {
     const touches = (a: WalkArea, b: WalkArea) =>

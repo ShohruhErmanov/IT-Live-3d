@@ -20,6 +20,8 @@ method so it can be verified rather than assumed.
 | Assistant text turn                          | first token p50 ≤ 1 s, full turn p95 ≤ 4 s | same                        | Server timing + client marks                                                                                                                                 |
 | Voice turn (speech end → assistant speaking) | p50 ≤ 2.5 s, p95 ≤ 5 s                     | same                        | Client marks                                                                                                                                                 |
 
+Measured values: [PHASE_03_INTERACTIVE_3D_REPORT §6](PHASE_03_INTERACTIVE_3D_REPORT.md). The landing JS is now 139 KB, over the target.
+
 ## 2. Reference devices
 
 Desktop: laptop with integrated GPU (Intel Iris Xe or Radeon 780M — the dev machine's iGPU can be forced for testing).

@@ -1,79 +1,150 @@
-import { useCallback, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { NeutralToneMapping } from 'three';
 import { Link } from 'react-router';
-import { getScene, type AcademyModule } from '@itla/scene-config';
+import { ACADEMY_MODULES, getScene } from '@itla/scene-config';
 import { t } from '../../i18n/messages';
 import { useExperienceStore } from '../../state/experience-store';
 import { AcademyLighting } from '../../three/academy/AcademyLighting';
 import { AcademyModel } from '../../three/academy/AcademyModel';
-import { WalkControls } from '../../three/navigation/WalkControls';
-import { PlacesPanel } from './PlacesPanel';
-import { WalkButtons } from './WalkButtons';
+import { requestModules, retryFailedModules, useAssetStore } from '../../three/assets/asset-store';
+import { VisitorInteraction } from '../../three/interaction/VisitorInteraction';
+import { AdaptiveResolution } from '../../three/performance/AdaptiveResolution';
+import { BottomPanel } from './BottomPanel';
+import { SECONDARY } from './controls';
+import { DisplayErrorScreen, ErrorScreen, SceneErrorBoundary } from './ErrorScreen';
+import { Joystick } from './Joystick';
+import { LanguageSwitch } from './LanguageSwitch';
+import { RoomDirectory } from './RoomDirectory';
+import { RoomPanel } from './RoomPanel';
+import { useExperienceKeys } from './use-experience-keys';
+import { isWebGLSupported } from './webgl-support';
+import { WelcomeScreen } from './WelcomeScreen';
 
-/**
- * Walk through the reconstructed academy. The active scene decides which modules are visible; its neighbours are loaded
- * in the background once everything needed right now is on screen.
- */
-export default function ExperiencePage() {
+/** Loading state of the active scene. Once it is complete, the rest of the building follows in the background. */
+function useSceneModules() {
+  const sceneId = useExperienceStore((s) => s.sceneId);
+  const tier = useExperienceStore((s) => s.qualityTier);
+  const modules = useAssetStore((s) => s.modules);
+  const needed = getScene(sceneId).modules;
+  const states = needed.map((id) => modules[id]);
+  const complete = states.every((state) => state?.status === 'ready');
+  const failed = states.some((state) => state?.status === 'error');
+
+  useEffect(() => {
+    requestModules(complete ? ACADEMY_MODULES : needed, tier);
+  }, [complete, needed, tier]);
+
+  const total = states.reduce((sum, state) => sum + (state?.totalBytes ?? 0), 0);
+  const loaded = states.reduce((sum, state) => sum + (state?.loadedBytes ?? 0), 0);
+  return { needed, complete, failed, progress: total > 0 ? Math.min(1, loaded / total) : 0 };
+}
+
+function AcademyView({ onDisplayLost }: { onDisplayLost: () => void }) {
   const locale = useExperienceStore((s) => s.locale);
   const sceneId = useExperienceStore((s) => s.sceneId);
-  const location = useExperienceStore((s) => s.location);
-  const visit = useExperienceStore((s) => s.visit);
-  const qualityTier = useExperienceStore((s) => s.qualityTier);
-  const enterScene = useExperienceStore((s) => s.enterScene);
+  const started = useExperienceStore((s) => s.started);
+  const touch = useExperienceStore((s) => s.touch);
+  const travel = useExperienceStore((s) => s.travel);
+  const tier = useExperienceStore((s) => s.qualityTier);
+  const [locked, setLocked] = useState(false);
+  const { needed, complete, failed, progress } = useSceneModules();
+  const scene = getScene(sceneId);
+  const mobile = tier === 'mobile';
+  const active = started && complete;
+  useExperienceKeys(active);
 
-  const [ready, setReady] = useState<readonly AcademyModule[]>([]);
-  const markReady = useCallback((id: AcademyModule) => {
-    setReady((current) => (current.includes(id) ? current : [...current, id]));
+  useEffect(() => {
+    const onChange = () => setLocked(document.pointerLockElement !== null);
+    document.addEventListener('pointerlockchange', onChange);
+    return () => {
+      document.removeEventListener('pointerlockchange', onChange);
+      if (document.pointerLockElement) document.exitPointerLock();
+    };
   }, []);
 
-  const scene = getScene(sceneId);
-  const loaded = scene.modules.filter((id) => ready.includes(id)).length;
-  const complete = loaded === scene.modules.length;
-  const neighbours = complete ? scene.loading.prefetch.flatMap((id) => getScene(id).modules) : [];
-  const mounted = [...new Set([...ready, ...scene.modules, ...neighbours])];
-  const mobile = qualityTier === 'mobile';
+  // Only the first values count: the camera belongs to WalkControls afterwards.
+  const camera = useMemo(() => ({ fov: 60, near: 0.05, far: 300 }), []);
 
   return (
-    <div className="relative h-full overflow-hidden">
+    <>
       <Canvas
         className="cursor-grab touch-none active:cursor-grabbing"
         frameloop="demand"
         dpr={mobile ? [1, 1.5] : [1, 2]}
-        gl={{ toneMapping: NeutralToneMapping }}
-        camera={{ fov: scene.camera.fovDeg, near: scene.camera.near, far: scene.camera.far }}
+        gl={{ toneMapping: NeutralToneMapping, powerPreference: 'high-performance' }}
+        camera={camera}
         role="img"
         aria-label={scene.title[locale]}
+        onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', onDisplayLost)}
       >
         <AcademyLighting kind={scene.kind} />
-        <AcademyModel mounted={mounted} visible={scene.modules} onReady={markReady} />
-        <WalkControls location={location} visit={visit} onSceneEntered={enterScene} />
+        <AcademyModel visible={needed} />
+        <VisitorInteraction active={active} />
+        <AdaptiveResolution targetFps={mobile ? 28 : 45} minDpr={0.75} />
       </Canvas>
 
-      {complete ? (
+      {started && complete && travel.style === 'cut' && (
         <div
-          key={visit}
+          key={travel.id}
           className="pointer-events-none absolute inset-0 animate-[fade-out_350ms_ease-out_forwards] bg-surface-0 motion-reduce:hidden"
         />
-      ) : (
+      )}
+      {locked && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-1/2 size-1.5 -translate-1/2 rounded-full bg-white/80 ring-1 ring-black/40"
+        />
+      )}
+      {!started && !failed && <WelcomeScreen ready={complete} progress={progress} />}
+      {started && !complete && !failed && (
         <div
           role="status"
-          className="absolute inset-0 grid place-items-center bg-surface-0/85 text-on-surface-muted"
+          className="absolute inset-0 grid place-items-center bg-surface-0/80 text-on-surface-muted"
         >
-          {t(locale, 'loading')} {loaded}/{scene.modules.length}
+          {t(locale, 'loadingRoom')} {Math.round(progress * 100)}%
         </div>
       )}
+      {active && (
+        <>
+          <BottomPanel />
+          {touch && <Joystick />}
+          <RoomPanel />
+        </>
+      )}
+      {failed && <ErrorScreen message="loadError" action="retry" onAction={() => retryFailedModules(tier)} />}
+    </>
+  );
+}
 
-      <PlacesPanel />
-      {mobile && <WalkButtons />}
+/** Interactive academy: welcome screen, free walk and guided tour through the reconstructed building. */
+export default function ExperiencePage() {
+  const locale = useExperienceStore((s) => s.locale);
+  const started = useExperienceStore((s) => s.started);
+  const reset = useExperienceStore((s) => s.reset);
+  const [displayLost, setDisplayLost] = useState(false);
+  useEffect(() => reset, [reset]);
 
-      <Link
-        to="/"
-        className="absolute top-4 right-4 inline-flex min-h-11 items-center rounded-control bg-surface-1/90 px-4 text-sm hover:bg-surface-2"
-      >
-        {t(locale, 'backHome')}
-      </Link>
+  return (
+    <div className="relative h-full overflow-hidden">
+      {!isWebGLSupported() ? (
+        <RoomDirectory />
+      ) : displayLost ? (
+        <DisplayErrorScreen />
+      ) : (
+        <SceneErrorBoundary>
+          <AcademyView onDisplayLost={() => setDisplayLost(true)} />
+        </SceneErrorBoundary>
+      )}
+      <div className="absolute top-4 right-4 flex gap-2">
+        {/* On a phone there is no room next to the room panel; the switch is inside the panel then. */}
+        <div className={`rounded-control bg-surface-1/90 ${started ? 'max-sm:hidden' : ''}`}>
+          <LanguageSwitch />
+        </div>
+        <Link to="/" className={`${SECONDARY} bg-surface-1/90`}>
+          {t(locale, 'exit')}
+        </Link>
+      </div>
     </div>
   );
 }

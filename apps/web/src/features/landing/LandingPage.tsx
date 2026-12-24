@@ -1,35 +1,32 @@
 import { Link } from 'react-router';
-import { SUPPORTED_LOCALES } from '@itla/shared-config';
 import { t } from '../../i18n/messages';
 import { useExperienceStore } from '../../state/experience-store';
+import { PRIMARY } from '../experience/controls';
+import { LanguageSwitch } from '../experience/LanguageSwitch';
+import portrait from './academy-portrait.webp';
+import wide from './academy-wide.webp';
 
+/** The picture is a render of the same model that the visitor walks through (scripts/optimize-web-assets.mjs). */
 export function LandingPage() {
   const locale = useExperienceStore((s) => s.locale);
-  const setLocale = useExperienceStore((s) => s.setLocale);
 
   return (
-    <main className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-8 p-6 text-center">
-      <nav aria-label="Language" className="flex gap-2">
-        {SUPPORTED_LOCALES.map((code) => (
-          <button
-            key={code}
-            type="button"
-            onClick={() => setLocale(code)}
-            aria-pressed={locale === code}
-            className="min-h-11 min-w-11 rounded-control border border-surface-2 px-3 uppercase aria-pressed:bg-brand-600"
-          >
-            {code}
-          </button>
-        ))}
-      </nav>
-      <h1 className="text-4xl font-bold tracking-tight">IT LIVE ACADEMY 3D</h1>
-      <p className="text-on-surface-muted">{t(locale, 'tagline')}</p>
-      <Link
-        to="/experience"
-        className="min-h-11 rounded-control bg-brand-600 px-6 py-3 font-semibold text-white hover:bg-brand-700"
-      >
-        {t(locale, 'enter')}
-      </Link>
+    <main className="relative flex h-full items-end overflow-hidden">
+      <picture>
+        <source media="(orientation: portrait)" srcSet={portrait} />
+        <img src={wide} alt="" fetchPriority="high" className="absolute inset-0 size-full object-cover" />
+      </picture>
+      <div className="absolute inset-0 bg-linear-to-t from-surface-0 via-surface-0/70 via-40% to-transparent to-85% sm:bg-linear-to-tr" />
+      <div className="absolute top-4 right-4 rounded-control bg-surface-1/90">
+        <LanguageSwitch />
+      </div>
+      <div className="relative w-full max-w-2xl space-y-5 p-6 pb-10 sm:p-12">
+        <h1 className="text-4xl font-semibold text-balance sm:text-6xl">IT LIVE ACADEMY 3D</h1>
+        <p className="max-w-md sm:text-lg">{t(locale, 'tagline')}</p>
+        <Link to="/experience" className={`${PRIMARY} px-6 text-base`}>
+          {t(locale, 'enter')}
+        </Link>
+      </div>
     </main>
   );
 }

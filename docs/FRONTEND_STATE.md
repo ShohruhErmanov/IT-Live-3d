@@ -11,21 +11,11 @@
 | URL state              | Router                                | deep-linked scene, course slug                                       | secrets, PII        |
 | Persistent preferences | `localStorage` (via store middleware) | locale, captions on/off, quality override                            | anything personal   |
 
-## 2. Experience store (implemented in Phase 01)
+## 2. Experience store
 
-`apps/web/src/state/experience-store.ts`:
-
-```ts
-interface ExperienceState {
-  locale: 'uz' | 'ru' | 'en';
-  navigationMode: 'guided' | 'free';
-  qualityTier: 'desktop' | 'mobile';
-  location: { sceneId: SceneId; entryPointId: string };
-  setLocale(locale): void;
-  setNavigationMode(mode): void;
-  takeExit(exitId): void; // validated via scene-graph.resolveExit (throws on unknown exit)
-}
-```
+`apps/web/src/state/experience-store.ts` holds `locale`, `qualityTier`, `touch`, `started`, `sceneId`, `navigationMode`, the current
+journey (`travel`, `travelling`), `nearbyObjectId`, `openObjectId` and `tour` (stop and status). Components call its actions, e.g.
+`goTo`, `activateObject`, `startTour`; `WalkControls` reports `enterScene` and `arrive`. Position and view angles stay in refs.
 
 ## 3. Assistant store (Phase 05 design)
 

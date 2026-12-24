@@ -38,17 +38,17 @@ Common defaults: first-person camera, FOV 60°, eye height 1.6 m, interior budge
 | `study-room`       | study-room, hall, back-rooms, exterior                  | door, window                     | hall                           |
 | `kitchen`          | kitchen, hall, back-rooms, stairs                       | –                                | hall                           |
 
-Measured per frame in the app (desktop, 22 December 2026): 44–95 draw calls and 13–57k triangles. The mobile limits of 50
-(street) and 60 (interior) draw calls are still exceeded in the street, on the stairs, in the hall and in the study room.
+Measured on 24 December 2026: 42–108 draw calls per frame on desktop, 28–65 in phone emulation. The mobile limits of 50 (street)
+and 60 (interior) draw calls are still slightly exceeded in the street and in the hall.
 
 ## 3. Modules and walk areas
 
-- Modules are the files `rooms/<module>.glb` of the asset root. In development and in the build they come from
-  `blender/exports/rooms` (`apps/web/vite-academy-assets.ts`); set `VITE_ASSET_BASE_URL` to load them from a CDN instead.
+- Modules are the files `<tier>/<module>.glb` of the asset root. In development and in the build they come from
+  `blender/exports/web` (`apps/web/vite-academy-assets.ts`), made by `pnpm academy:web`; set `VITE_ASSET_BASE_URL` to load them from a CDN instead.
 - `walkAreas` describe where the visitor's centre may be (wall clearance included): flat or sloped rectangles plus one
   walking line for the stairs. `academy-model.test.ts` checks them against the exported GLBs: floor under every point,
   nothing solid within 15 cm, everything connected. Closed glass doors are passed through.
-- After a change in `blender/scripts/itla_lib/plan.py`, run `pnpm academy:3d` and `pnpm test`; the test names the areas
+- After a change in `blender/scripts/itla_lib/plan.py`, run `pnpm academy:3d`, `pnpm academy:web` and `pnpm test`; the test names the areas
   that no longer fit.
 
 ## 4. Lifecycle
@@ -75,11 +75,12 @@ already prefetched so the perceived wait is the shader compile only.
 | **Guided tour**      | Salesperson leads; camera moves to curated viewpoints; visitor can interrupt anytime ("let me look around") | Click "Next"/speak; mouse look allowed within limits                                                        | Tap "Next"; swipe to look                                                                                                     |
 | **Free exploration** | Visitor moves anywhere; salesperson stays reachable via panel                                               | WASD/arrow keys move, mouse drag looks, click floor to walk, click `IO_` objects to interact, `M` opens map | Left virtual joystick moves, right-half swipe looks, tap floor to walk, tap objects (≥ 44 px hit area via screen-space proxy) |
 
-Implemented now: free exploration with WASD / arrows (left / right arrows turn), Shift to go faster, mouse drag or swipe to
-look, and hold-to-walk buttons on touch screens. Click-to-walk, joystick, map and guided tour follow in Phase 04.
+Implemented: both modes. Free exploration with WASD / arrows (left / right arrows turn), Shift to go faster, mouse drag, optional
+mouse lock, joystick and swipe, E or a click for objects. The guided tour (`tour.ts`) walks real routes (`route.ts`). There is no
+salesperson yet, and click-to-walk and the map are not built.
 
-Keyboard-only and screen-reader path: the places panel lists exits and viewpoints as buttons. Selecting one moves the
-camera to it.
+Keyboard-only and screen-reader path: the room panel lists all rooms and the objects of the current place as
+buttons. Selecting one walks the visitor there.
 
 ## 6. Adding a scene
 
