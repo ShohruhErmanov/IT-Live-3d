@@ -56,6 +56,13 @@ const requiredDocs = [
   'AI_SALESPERSON_BEHAVIOR.md',
   'AI_KNOWLEDGE_BASE.md',
   'AI_CHARACTER_INTEGRATION.md',
+  'PHASE_04_AI_RECEPTIONIST_AUDIT.md',
+  'PHASE_04_AI_RECEPTIONIST_ARCHITECTURE.md',
+  'PHASE_04_KNOWLEDGE_BASE_SPECIFICATION.md',
+  'PHASE_04_VOICE_AI_SPECIFICATION.md',
+  'PHASE_04_SECURITY_AND_PRIVACY.md',
+  'PHASE_04_API_CONTRACTS.md',
+  'PHASE_04_COMPLETION_REPORT.md',
   'BACKEND_ARCHITECTURE.md',
   'API_CONTRACT.md',
   'DATABASE_SCHEMA.md',
@@ -83,6 +90,8 @@ const requiredAdrs = [
   '010-character-animation-integration',
   '011-asset-storage',
   '012-performance-strategy',
+  '013-conversation-transport',
+  '014-staff-sessions',
 ].map((a) => `docs/adr/ADR-${a}.md`);
 
 for (const p of [...requiredPaths, ...requiredDocs, ...requiredAdrs]) {

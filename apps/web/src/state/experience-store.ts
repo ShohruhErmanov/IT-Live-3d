@@ -114,6 +114,10 @@ export const useExperienceStore = create<ExperienceState>()((set, get) => {
     travelTo(destinationOf({ sceneId: room.sceneId, entryPointId: room.entryPointId }));
   };
   const open = (id: string) => {
+    if (findObject(get().sceneId, id)?.interaction?.type === 'receptionist') {
+      emitExperienceEvent({ type: 'RECEPTIONIST_CALLED' });
+      return;
+    }
     set({ openObjectId: id });
     emitExperienceEvent({ type: 'OBJECT_OPENED', sceneId: get().sceneId, objectId: id });
   };

@@ -135,7 +135,7 @@ export function validateRooms(
       report(id, `${issue.path.map(String).join('.')}: ${issue.message}`),
     );
 
-  const roomIds = rooms.map((room) => room.id);
+  const roomIds: readonly string[] = rooms.map((room) => room.id);
   roomIds.filter((id, i) => roomIds.indexOf(id) !== i).forEach((id) => report(id, 'duplicate room id'));
 
   for (const room of rooms) {

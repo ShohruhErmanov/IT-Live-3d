@@ -1,13 +1,13 @@
-import type { AssistantAction } from '@itla/shared-types';
-import { getScene } from '@itla/scene-config';
+import type { AssistantAction, RoomId } from '@itla/shared-types';
+import { getRoom } from '@itla/scene-config';
 import { findObject, useExperienceStore } from '../state/experience-store';
 import { emitExperienceEvent } from './experience-events';
 
 export type ActionResult = { handled: true } | { handled: false; reason: 'unknown-target' | 'not-available' };
 
 /**
- * The door through which the future AI receptionist moves the visitor (docs/AI_CHARACTER_INTEGRATION.md). Takes the same
- * validated actions the API will send. Actions whose feature does not exist yet are refused, never faked.
+ * The only door through which the receptionist can act on the 3D view (docs/AI_CHARACTER_INTEGRATION.md). Movements are
+ * called from the button the visitor pressed, never directly from an answer. Everything unknown is refused.
  */
 export function dispatchExperienceAction(action: AssistantAction): ActionResult {
   const result = run(action);
@@ -17,18 +17,27 @@ export function dispatchExperienceAction(action: AssistantAction): ActionResult 
   return result;
 }
 
+function goToRoom(id: RoomId): ActionResult {
+  const { sceneId, entryPointId } = getRoom(id);
+  useExperienceStore.getState().goTo({ sceneId, entryPointId });
+  return { handled: true };
+}
+
 function run(action: AssistantAction): ActionResult {
   const store = useExperienceStore.getState();
+  // Nobody is in the building yet, or the browser cannot show it.
+  if (!store.started) return { handled: false, reason: 'not-available' };
   switch (action.type) {
-    case 'NAVIGATE_TO_ROOM': {
-      const scene = getScene(action.roomId);
-      const entryPointId = action.entryPointId ?? scene.entryPoints[0]!.id;
-      if (!scene.entryPoints.some((e) => e.id === entryPointId)) {
-        return { handled: false, reason: 'unknown-target' };
-      }
-      store.goTo({ sceneId: scene.id, entryPointId });
+    case 'NAVIGATE_TO_ROOM':
+      return goToRoom(action.roomId);
+    case 'RETURN_TO_RECEPTION':
+      return goToRoom('reception');
+    case 'START_TOUR':
+      store.startTour();
       return { handled: true };
-    }
+    case 'END_TOUR':
+      store.endTour();
+      return { handled: true };
     case 'FOCUS_OBJECT': {
       const object = findObject(action.sceneId, action.objectId);
       if (!object) return { handled: false, reason: 'unknown-target' };

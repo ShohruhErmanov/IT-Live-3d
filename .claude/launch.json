@@ -6,6 +6,18 @@
       "runtimeExecutable": "pnpm.cmd",
       "runtimeArgs": ["--filter", "@itla/web", "dev"],
       "port": 5180
+    },
+    {
+      "name": "api",
+      "runtimeExecutable": "pnpm.cmd",
+      "runtimeArgs": ["dev:api"],
+      "port": 4000
+    },
+    {
+      "name": "admin",
+      "runtimeExecutable": "pnpm.cmd",
+      "runtimeArgs": ["--filter", "@itla/admin", "dev"],
+      "port": 5181
     }
   ]
 }

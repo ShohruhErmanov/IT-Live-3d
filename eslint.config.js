@@ -21,7 +21,13 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         projectService: {
-          allowDefaultProject: ['*.js', 'scripts/*.mjs', 'apps/api/prisma.config.ts', 'vitest.config.ts'],
+          allowDefaultProject: [
+            '*.js',
+            'scripts/*.mjs',
+            'apps/api/prisma.config.ts',
+            'apps/api/vitest.e2e.config.mts',
+            'vitest.config.ts',
+          ],
         },
         tsconfigRootDir: import.meta.dirname,
       },
@@ -36,6 +42,18 @@ export default tseslint.config(
     // NestJS relies on runtime class references for dependency injection: type-only imports would break DI.
     files: ['apps/api/**/*.ts'],
     rules: { '@typescript-eslint/consistent-type-imports': 'off' },
+  },
+  {
+    // End-to-end tests read JSON bodies the way a client would, without a type.
+    files: ['apps/api/test/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/no-unsafe-return': 'off',
+      '@typescript-eslint/require-await': 'off',
+    },
   },
   {
     files: ['apps/web/**/*.{ts,tsx}', 'apps/admin/**/*.{ts,tsx}'],

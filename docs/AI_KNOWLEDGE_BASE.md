@@ -1,5 +1,7 @@
 # AI Knowledge Base
 
+> **Built in Phase 04 (24 December 2026):** see [PHASE_04_KNOWLEDGE_BASE_SPECIFICATION](PHASE_04_KNOWLEDGE_BASE_SPECIFICATION.md). It is right where this plan differs.
+
 ## 1. Sources of truth
 
 | Source                       | Table                                                              | Used for                                                                                                            |

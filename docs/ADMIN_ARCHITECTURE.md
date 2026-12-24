@@ -1,6 +1,9 @@
 # Admin Dashboard Architecture (`apps/admin`)
 
-Phase 01: entry point only (status page). Implementation: Phase 06.
+> **Built in Phase 04 (24 December 2026):** login, overview, usage, settings, courses, knowledge base, requests, conversations and open questions.
+> The app needs no router, query or form library for these seven pages, so none was added. Its texts are in Uzbek only. The other
+> sections of this document (instructors, rooms, assets, lessons, projects, bookings, export, analytics, user management) are still a plan;
+> staff accounts are created with `pnpm --filter @itla/api staff:create`.
 
 ## 1. Purpose
 

@@ -2,6 +2,7 @@ import { GUIDED_TOUR, ROOM_REGISTRY, getRoom, getScene } from '@itla/scene-confi
 import type { InteractiveObject } from '@itla/scene-config';
 import { t } from '../../i18n/messages';
 import { findObject, useExperienceStore } from '../../state/experience-store';
+import { useReceptionistStore } from '../receptionist/receptionist-store';
 import { PANEL, PRIMARY, SECONDARY } from './controls';
 import { objectLabel } from './object-label';
 
@@ -21,7 +22,7 @@ function ObjectCard({ object }: { object: InteractiveObject }) {
   const locale = useExperienceStore((s) => s.locale);
   const closeObject = useExperienceStore((s) => s.closeObject);
   const { interaction } = object;
-  if (!interaction || interaction.type === 'exit') return null;
+  if (interaction?.type !== 'room' && interaction?.type !== 'inspect') return null;
   const room = interaction.type === 'room' ? getRoom(interaction.roomId) : null;
   const title = room ? room.name : interaction.type === 'inspect' ? interaction.title : null;
   const text = room ? room.description : interaction.type === 'inspect' ? interaction.text : null;
@@ -110,6 +111,9 @@ export function BottomPanel() {
   const resumeTour = useExperienceStore((s) => s.resumeTour);
   const endTour = useExperienceStore((s) => s.endTour);
 
+  // The conversation stands at the right; everything else keeps to the free part of the picture.
+  const chatOpen = useReceptionistStore((s) => s.open);
+
   const open = findObject(sceneId, openObjectId);
   const nearby = findObject(sceneId, nearbyObjectId);
 
@@ -146,7 +150,9 @@ export function BottomPanel() {
   }
 
   return (
-    <div className="pointer-events-none absolute inset-x-4 bottom-6 flex flex-col items-center gap-3 pointer-coarse:bottom-44">
+    <div
+      className={`pointer-events-none absolute inset-x-4 bottom-6 flex flex-col items-center gap-3 max-lg:bottom-20 pointer-coarse:bottom-44 ${chatOpen ? 'sm:right-[27rem]' : ''}`}
+    >
       {content}
     </div>
   );

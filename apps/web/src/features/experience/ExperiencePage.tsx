@@ -9,7 +9,9 @@ import { AcademyLighting } from '../../three/academy/AcademyLighting';
 import { AcademyModel } from '../../three/academy/AcademyModel';
 import { requestModules, retryFailedModules, useAssetStore } from '../../three/assets/asset-store';
 import { VisitorInteraction } from '../../three/interaction/VisitorInteraction';
+import { ReceptionistFigure } from '../../three/receptionist/ReceptionistFigure';
 import { AdaptiveResolution } from '../../three/performance/AdaptiveResolution';
+import { Receptionist } from '../receptionist/Receptionist';
 import { BottomPanel } from './BottomPanel';
 import { SECONDARY } from './controls';
 import { DisplayErrorScreen, ErrorScreen, SceneErrorBoundary } from './ErrorScreen';
@@ -80,6 +82,7 @@ function AcademyView({ onDisplayLost }: { onDisplayLost: () => void }) {
       >
         <AcademyLighting kind={scene.kind} />
         <AcademyModel visible={needed} />
+        <ReceptionistFigure />
         <VisitorInteraction active={active} />
         <AdaptiveResolution targetFps={mobile ? 28 : 45} minDpr={0.75} />
       </Canvas>
@@ -123,11 +126,12 @@ export default function ExperiencePage() {
   const started = useExperienceStore((s) => s.started);
   const reset = useExperienceStore((s) => s.reset);
   const [displayLost, setDisplayLost] = useState(false);
+  const webGL = isWebGLSupported();
   useEffect(() => reset, [reset]);
 
   return (
     <div className="relative h-full overflow-hidden">
-      {!isWebGLSupported() ? (
+      {!webGL ? (
         <RoomDirectory />
       ) : displayLost ? (
         <DisplayErrorScreen />
@@ -145,6 +149,8 @@ export default function ExperiencePage() {
           {t(locale, 'exit')}
         </Link>
       </div>
+      {/* Without a 3D view the conversation is still there, only the walking buttons are left out. */}
+      {(started || !webGL || displayLost) && <Receptionist />}
     </div>
   );
 }

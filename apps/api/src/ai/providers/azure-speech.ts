@@ -1,0 +1,85 @@
+import type { Locale } from '@itla/shared-types';
+import { z } from 'zod';
+import { ProviderError, type SpeechToTextProvider, type TextToSpeechProvider } from '../ai.types';
+import { callProvider } from './http';
+
+/**
+ * Azure Speech over its REST interface. Chosen because it documents recognition *and* voices for Uzbek (uz-UZ) next to
+ * Russian and English. How good the Uzbek result is has not been measured by this project
+ * (docs/PHASE_04_VOICE_AI_SPECIFICATION.md).
+ */
+const LANGUAGE: Record<Locale, string> = { uz: 'uz-UZ', ru: 'ru-RU', en: 'en-US' };
+const VOICE: Record<Locale, string> = {
+  uz: 'uz-UZ-MadinaNeural',
+  ru: 'ru-RU-SvetlanaNeural',
+  en: 'en-US-JennyNeural',
+};
+
+const RecognitionSchema = z.object({ RecognitionStatus: z.string(), DisplayText: z.string().optional() });
+
+export class AzureSpeechToText implements SpeechToTextProvider {
+  readonly id = 'azure:short-audio';
+
+  constructor(
+    private readonly region: string,
+    private readonly apiKey: string,
+  ) {}
+
+  async transcribe(wav: Buffer, locale: Locale): Promise<string> {
+    const response = await callProvider(
+      'azure stt',
+      `https://${this.region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${LANGUAGE[locale]}`,
+      {
+        method: 'POST',
+        headers: {
+          'Ocp-Apim-Subscription-Key': this.apiKey,
+          'Content-Type': 'audio/wav; codecs=audio/pcm; samplerate=16000',
+          Accept: 'application/json',
+        },
+        body: new Uint8Array(wav),
+      },
+      15_000,
+    );
+    const parsed = RecognitionSchema.safeParse(await response.json().catch(() => null));
+    if (!parsed.success || parsed.data.RecognitionStatus === 'Error') {
+      throw new ProviderError('invalid-output', 'azure stt: unexpected answer');
+    }
+    // NoMatch, InitialSilenceTimeout and BabbleTimeout mean that there was nothing to understand.
+    return parsed.data.RecognitionStatus === 'Success' ? (parsed.data.DisplayText ?? '').trim() : '';
+  }
+}
+
+export class AzureTextToSpeech implements TextToSpeechProvider {
+  readonly id = 'azure:neural';
+
+  constructor(
+    private readonly region: string,
+    private readonly apiKey: string,
+  ) {}
+
+  async synthesize(text: string, locale: Locale) {
+    const response = await callProvider(
+      'azure tts',
+      `https://${this.region}.tts.speech.microsoft.com/cognitiveservices/v1`,
+      {
+        method: 'POST',
+        headers: {
+          'Ocp-Apim-Subscription-Key': this.apiKey,
+          'Content-Type': 'application/ssml+xml',
+          'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+          'User-Agent': 'academy-receptionist',
+        },
+        body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${LANGUAGE[locale]}"><voice name="${VOICE[locale]}">${escapeXml(text)}</voice></speak>`,
+      },
+      15_000,
+    );
+    const audio = Buffer.from(await response.arrayBuffer());
+    if (audio.length === 0) throw new ProviderError('invalid-output', 'azure tts: empty audio');
+    return { audio, contentType: 'audio/mpeg' };
+  }
+}
+
+const XML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+function escapeXml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => XML[c]!);
+}

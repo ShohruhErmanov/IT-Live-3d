@@ -1,5 +1,8 @@
 # Security Architecture & Threat Model
 
+> **Built in Phase 04 (24 December 2026):** what is in force is described in [PHASE_04_SECURITY_AND_PRIVACY](PHASE_04_SECURITY_AND_PRIVACY.md). It replaces the JWT,
+> `@nestjs/throttler` and Socket.IO parts below.
+
 ## 1. Assets to protect
 
 1. Visitor contact data (leads, bookings) and conversation texts.

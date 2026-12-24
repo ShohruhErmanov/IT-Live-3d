@@ -1,5 +1,4 @@
-// IT LIVE ACADEMY 3D — initial data model (Phase 01 design, see docs/DATABASE_SCHEMA.md).
-// No migrations have been applied yet. Fields marked [PII] contain personal information and follow the protection
+// IT LIVE ACADEMY 3D — data model (docs/DATABASE_SCHEMA.md). Fields marked [PII] contain personal information and follow the protection
 // rules in docs/SECURITY_ARCHITECTURE.md §6. Localized content is stored as JSONB {uz, ru, en} validated by
 // LocalizedTextSchema (@itla/shared-types) at the API boundary.
 
@@ -40,8 +39,23 @@ model User {
   handledBookings  Booking[]           @relation("BookingHandler")
   knowledgeChanges KnowledgeDocument[] @relation("KnowledgeApprover")
   auditLogs        AuditLog[]
+  sessions         StaffSession[]
 
   @@map("users")
+}
+
+// Staff logins (ADR-014). The browser holds a random token, the database only its SHA-256.
+model StaffSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("staff_sessions")
 }
 
 model AuditLog {
@@ -101,6 +115,9 @@ model Course {
   scheduleNote      Json? // LocalizedText, free-form schedule supplied by the academy
   trialLessonPolicy Json? // LocalizedText
   evaluationMethod  Json? // LocalizedText — how progress is evaluated
+  certificateNote   Json? // LocalizedText — only if the academy officially issues one
+  // Raised by every change; answers cite course + revision.
+  revision          Int               @default(1)
   sortOrder         Int               @default(0)
   publishedAt       DateTime?
   createdAt         DateTime          @default(now())
@@ -269,24 +286,115 @@ enum KnowledgeStatus {
   RETIRED
 }
 
+enum IndexStatus {
+  PENDING
+  INDEXED
+  FAILED
+}
+
 model KnowledgeDocument {
   id           String          @id @default(uuid()) @db.Uuid
   topic        String // e.g. "courses.frontend.pricing", "policy.trial-lesson"
   locale       String          @db.VarChar(2)
   version      Int
+  title        String
   status       KnowledgeStatus @default(DRAFT)
   content      String // plain text / markdown written by staff — treated as untrusted data by the LLM layer
   approvedById String?         @db.Uuid
   approvedAt   DateTime?
   validUntil   DateTime? // stale knowledge is excluded from retrieval
+  indexStatus  IndexStatus     @default(PENDING)
+  indexError   String?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
-  approvedBy User? @relation("KnowledgeApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedBy User?            @relation("KnowledgeApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  chunks     KnowledgeChunk[]
 
   @@unique([topic, locale, version])
   @@index([status, locale])
   @@map("knowledge_documents")
+}
+
+// Searchable pieces of a document. Rebuilt whenever its text changes.
+// The migration adds a trigram and an HNSW index that Prisma does not know: write new migrations with
+// `prisma migrate dev --create-only` and delete the two DROP INDEX lines it proposes for them.
+model KnowledgeChunk {
+  id             String                       @id @default(uuid()) @db.Uuid
+  documentId     String                       @db.Uuid
+  position       Int
+  heading        String?
+  content        String
+  // Lower-case, apostrophes unified, title and heading included; indexed with pg_trgm.
+  searchText     String
+  // Null while no embedding provider is configured; text search works without it.
+  embedding      Unsupported("vector(1024)")?
+  embeddingModel String?
+
+  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, position])
+  @@map("knowledge_chunks")
+}
+
+// Questions the approved content could not answer: the to-do list for the knowledge base.
+model UnansweredQuestion {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String?   @db.Uuid
+  locale         String    @db.VarChar(2)
+  text           String // contact data removed before storing
+  resolvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime // RETENTION_CONVERSATION_DAYS
+
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([resolvedAt, createdAt])
+  @@index([expiresAt])
+  @@map("unanswered_questions")
+}
+
+// ---------------------------------------------------------------------------
+// Receptionist configuration and provider usage
+// ---------------------------------------------------------------------------
+
+// One row (id = 1). Provider keys are not here: they stay in the environment of the server.
+model ReceptionistSettings {
+  id                Int      @id @default(1)
+  enabled           Boolean  @default(true)
+  aiEnabled         Boolean  @default(true)
+  voiceEnabled      Boolean  @default(true)
+  locales           String[] @default(["uz", "ru", "en"])
+  extraInstructions String   @default("")
+  dailyAiTurns      Int      @default(500)
+  updatedAt         DateTime @updatedAt
+
+  @@map("receptionist_settings")
+}
+
+enum ProviderKind {
+  LLM
+  EMBEDDING
+  SPEECH_TO_TEXT
+  TEXT_TO_SPEECH
+}
+
+// One row per call to an outside provider. No texts, no visitor id.
+model ProviderUsage {
+  id           String       @id @default(uuid()) @db.Uuid
+  kind         ProviderKind
+  provider     String // adapter:model
+  outcome      String // ok | blocked | timeout | rate-limited | refused | invalid-output | auth | unavailable
+  inputTokens  Int          @default(0)
+  outputTokens Int          @default(0)
+  cachedTokens Int          @default(0)
+  // Characters spoken or bytes of audio recognised, where tokens do not apply.
+  units        Int          @default(0)
+  latencyMs    Int
+  createdAt    DateTime     @default(now())
+
+  @@index([createdAt, kind])
+  @@map("provider_usage")
 }
 
 // ---------------------------------------------------------------------------
@@ -375,19 +483,22 @@ enum MessageRole {
 }
 
 model Conversation {
-  id        String             @id @default(uuid()) @db.Uuid
-  visitorId String             @db.Uuid
-  locale    String             @db.VarChar(2)
-  status    ConversationStatus @default(ACTIVE)
+  id           String             @id @default(uuid()) @db.Uuid
+  visitorId    String             @db.Uuid
+  locale       String             @db.VarChar(2)
+  // The visitor chose the language by hand: it is no longer detected from the text.
+  localeLocked Boolean            @default(false)
+  status       ConversationStatus @default(ACTIVE)
   // Structured, non-identifying needs assessment (child age band, interests, goals) used for recommendations.
-  context   Json?
-  startedAt DateTime           @default(now())
-  endedAt   DateTime?
-  expiresAt DateTime // RETENTION_CONVERSATION_DAYS
+  context      Json?
+  startedAt    DateTime           @default(now())
+  endedAt      DateTime?
+  expiresAt    DateTime // RETENTION_CONVERSATION_DAYS
 
-  visitor  Visitor   @relation(fields: [visitorId], references: [id], onDelete: Cascade)
-  messages Message[]
-  leads    Lead[]
+  visitor   Visitor              @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  leads     Lead[]
+  questions UnansweredQuestion[]
 
   @@index([visitorId])
   @@index([expiresAt])
@@ -443,9 +554,13 @@ model Lead {
   email           String? // [PII]
   preferredLocale String     @db.VarChar(2)
   note            String? // [PII?] free text from visitor
-  consentText     String // exact consent wording version shown to the visitor
+  preferredTime   String? // when the visitor would like to be called
+  consentText     String // exact consent wording shown to the visitor
+  consentVersion  String
   consentAt       DateTime
   assigneeId      String?    @db.Uuid
+  // Repeating a request after a lost answer must not create a second lead.
+  idempotencyKey  String?    @unique @db.Uuid
   expiresAt       DateTime // RETENTION_LEAD_DAYS, extended only on conversion
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -475,8 +590,8 @@ model Booking {
   visitorId      String?       @db.Uuid
   courseId       String?       @db.Uuid
   status         BookingStatus @default(REQUESTED)
-  // Child data is minimised to an age (no name/date of birth needed to request a trial lesson). [PII]
-  studentAge     Int?
+  // Child data is minimised to an age band (AGE_BANDS); no name, no date of birth. [PII]
+  studentAgeBand String?
   preferredSlots Json? // visitor-provided preferences; real slots are confirmed by an administrator
   confirmedAt    DateTime?
   scheduledFor   DateTime?

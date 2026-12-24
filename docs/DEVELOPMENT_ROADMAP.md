@@ -64,6 +64,9 @@ The foundation was built on 24 December 2026 under the name "Phase 03"
 
 ## Phase 05 — AI Conversation and Voice
 
+Built on 24 December 2026 under the name "Phase 04" together with the part of phase 06 it needs
+([report](PHASE_04_COMPLETION_REPORT.md)). Open: tests with real providers, academy content, the character (phase 03).
+
 |              |                                                                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Objectives   | Grounded multilingual assistant driving the character via validated actions; voice in/out with lip-sync                                                          |

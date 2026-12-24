@@ -17,6 +17,8 @@ export function objectLabel(
       return `${t(locale, 'about')}: ${getRoom(interaction.roomId).name[locale]}`;
     case 'inspect':
       return `${t(locale, 'look')}: ${interaction.title[locale]}`;
+    case 'receptionist':
+      return t(locale, 'receptionist');
     default:
       return id;
   }

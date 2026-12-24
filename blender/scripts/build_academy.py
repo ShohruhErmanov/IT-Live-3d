@@ -37,7 +37,7 @@ def markers():
     marker("visitor_spawn", (-0.45, -4.35, F), 90, "spawn", "hall", "estimated")
     marker("reception_spawn", (-0.02, -4.75, F), 0, "spawn", "reception", "estimated")
     marker("reception_interaction", (-0.02, plan.Y_G + 0.05, F + 1.1), 180, "interaction", "reception", "estimated")
-    marker("salesperson_spawn", (1.55, -4.95, F), 225, "character-anchor", "hall", "provisional: placement is a product decision, not observed")
+    marker("salesperson_spawn", (1.05, -5.4, F), 180, "character-anchor", "hall", "provisional: placement is a product decision, not observed")
     marker("classroom_01_spawn", (*plan.east(plan.STUDY["x1"] - 0.58, 3.35), F), 135, "spawn", "study-room", "estimated")
     marker("classroom_02_spawn", (R["claude-room"]["door"][0], 0.80, F), 0, "spawn", "claude-room", "estimated: door only, interior not photographed")
     marker("classroom_03_spawn", (plan.X_EBOX - 0.85, R["scratch-room"]["door"][1], F), 90, "spawn", "scratch-room", "estimated: door only, interior not photographed")

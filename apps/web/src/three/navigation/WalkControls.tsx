@@ -133,7 +133,11 @@ export function WalkControls({ active, onClick }: Props) {
     if (!active) return;
     const down = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || !KEYS[event.code]) return;
-      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select')) return;
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input, textarea, select, [role=dialog]')
+      )
+        return;
       event.preventDefault();
       keys.add(event.code);
       invalidate();

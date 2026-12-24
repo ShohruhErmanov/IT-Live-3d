@@ -331,9 +331,10 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
       object(
         'salesperson-anchor',
         'character-anchor',
-        [1.55, -4.95],
-        F,
-        'Provisional greeting position next to reception (GLB node salesperson_spawn), reserved for the assistant.',
+        [1.05, -5.4],
+        F + 1.5,
+        'Place of the virtual receptionist: at the wall between the doors of reception and HR. Provisional, the academy decides.',
+        { type: 'receptionist', reachM: 2.6, standAt: [1.05, F, -3.9] },
       ),
       object(
         'reception-door',

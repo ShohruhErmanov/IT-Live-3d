@@ -3,6 +3,7 @@ import {
   CharacterAnimationIdSchema,
   EntityIdSchema,
   FacialExpressionIdSchema,
+  RoomIdSchema,
   SceneIdSchema,
   SceneObjectIdSchema,
 } from './ids.js';
@@ -21,6 +22,8 @@ export const ASSISTANT_LIMITS = {
   maxSpeechChars: 1200,
   maxActionsPerTurn: 8,
   maxComparedCourses: 3,
+  maxSuggestions: 4,
+  maxSuggestionChars: 80,
 } as const;
 
 const SpeakAction = z.object({
@@ -43,11 +46,20 @@ const SetExpressionAction = z.object({
 
 const NavigateToRoomAction = z.object({
   type: z.literal('NAVIGATE_TO_ROOM'),
-  roomId: SceneIdSchema,
-  /** Optional named entry point inside the target scene (defined in @itla/scene-config). */
-  entryPointId: SceneObjectIdSchema.optional(),
+  roomId: RoomIdSchema,
 });
 
+/** Shows what is known about a room without moving the visitor. */
+const ShowRoomInfoAction = z.object({
+  type: z.literal('SHOW_ROOM_INFO'),
+  roomId: RoomIdSchema,
+});
+
+const StartTourAction = z.object({ type: z.literal('START_TOUR') });
+const EndTourAction = z.object({ type: z.literal('END_TOUR') });
+const ReturnToReceptionAction = z.object({ type: z.literal('RETURN_TO_RECEPTION') });
+
+/** Turns to a real object of the academy and opens its card. */
 const FocusObjectAction = z.object({
   type: z.literal('FOCUS_OBJECT'),
   sceneId: SceneIdSchema,
@@ -102,6 +114,10 @@ export const AssistantActionSchema = z.discriminatedUnion('type', [
   PlayAnimationAction,
   SetExpressionAction,
   NavigateToRoomAction,
+  ShowRoomInfoAction,
+  StartTourAction,
+  EndTourAction,
+  ReturnToReceptionAction,
   FocusObjectAction,
   ShowCourseAction,
   CompareCoursesAction,
@@ -115,27 +131,58 @@ export type AssistantAction = z.infer<typeof AssistantActionSchema>;
 export type AssistantActionType = AssistantAction['type'];
 
 /**
- * How well the answer is supported by approved academy knowledge.
- * `unknown` MUST be accompanied by an honest fallback and usually a REQUEST_ADMIN_HANDOFF action.
+ * Actions that move the visitor through the building. The client never runs them on its own: it offers them as a
+ * button, and the visitor's click is the consent to be moved.
  */
-export const GroundingSchema = z.enum(['grounded', 'partial', 'unknown']);
+export const GUIDED_MOVEMENT_ACTIONS = [
+  'START_TOUR',
+  'NAVIGATE_TO_ROOM',
+  'RETURN_TO_RECEPTION',
+  'FOCUS_OBJECT',
+] as const satisfies readonly AssistantActionType[];
+
+export function needsMovementConsent(action: AssistantAction): boolean {
+  return (GUIDED_MOVEMENT_ACTIONS as readonly string[]).includes(action.type);
+}
+
+/**
+ * How well the answer is supported by approved academy knowledge.
+ * - `grounded`: every fact comes from the cited sources
+ * - `partial`: some of the question is answered by sources, the rest is named as unconfirmed
+ * - `unknown`: nothing approved answers it; accompanied by an honest fallback and a way to reach an administrator
+ * - `conversational`: greeting, question to the visitor or directions in the building; states no academy facts
+ */
+export const GroundingSchema = z.enum(['grounded', 'partial', 'unknown', 'conversational']);
 export type Grounding = z.infer<typeof GroundingSchema>;
 
 export const KnowledgeSourceRefSchema = z.object({
+  kind: z.enum(['document', 'course']).default('document'),
+  /** Id of the knowledge document or of the course. */
   documentId: EntityIdSchema,
-  /** Version of the approved knowledge document the answer was based on (audit trail). */
+  /** Version of the approved content the answer was based on (audit trail). */
   version: z.number().int().positive(),
+  title: z.string().max(200).default(''),
 });
 export type KnowledgeSourceRef = z.infer<typeof KnowledgeSourceRefSchema>;
+
+/** `ai`: written by a language model from approved content. `guided`: fixed rules and literal approved text. */
+export const AssistantModeSchema = z.enum(['ai', 'guided']);
+export type AssistantMode = z.infer<typeof AssistantModeSchema>;
 
 /** One assistant turn as delivered to the client. */
 export const AssistantTurnSchema = z
   .object({
     conversationId: EntityIdSchema,
     turnId: EntityIdSchema,
+    mode: AssistantModeSchema.default('guided'),
     grounding: GroundingSchema,
     sources: z.array(KnowledgeSourceRefSchema).max(10),
     actions: z.array(AssistantActionSchema).min(1).max(ASSISTANT_LIMITS.maxActionsPerTurn),
+    /** Short replies the visitor can choose instead of typing. */
+    suggestions: z
+      .array(z.string().trim().min(1).max(ASSISTANT_LIMITS.maxSuggestionChars))
+      .max(ASSISTANT_LIMITS.maxSuggestions)
+      .default([]),
   })
   .superRefine((turn, ctx) => {
     if (turn.grounding === 'grounded' && turn.sources.length === 0) {

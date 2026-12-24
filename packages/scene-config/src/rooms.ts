@@ -64,7 +64,7 @@ export const ROOM_REGISTRY: readonly Room[] = [
     interior: 'unseen',
     entryPointId: 'reception-door',
     exitId: null,
-    interactionPoints: ['reception-door'],
+    interactionPoints: ['reception-door', 'salesperson-anchor'],
   },
   {
     id: 'hr-room',

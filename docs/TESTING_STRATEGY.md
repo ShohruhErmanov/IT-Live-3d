@@ -26,6 +26,8 @@
 | `pnpm typecheck`          | Builds packages, `tsc --noEmit` in every workspace                                      |
 | `pnpm academy:web`        | Not a check: remakes the web files; `pnpm test` fails when they are out of date         |
 | `pnpm test`               | All unit tests                                                                          |
+| `pnpm test:e2e`           | API with the database `itla_test` of the local container and simulated providers        |
+| `pnpm validate:character` | Receptionist GLB against the character contract                                         |
 | `pnpm validate:prisma`    | `prisma validate` + `prisma format --check`                                             |
 | `pnpm smoke:api`          | Built API boots and honours contract basics                                             |
 | `pnpm blender:diagnose`   | Headless Blender pipeline diagnostic (local, needs Blender)                             |

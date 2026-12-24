@@ -5,3 +5,4 @@ export * from './tour.js';
 export * from './validate.js';
 export * from './walk.js';
 export * from './route.js';
+export * from './character.js';

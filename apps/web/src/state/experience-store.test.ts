@@ -89,7 +89,10 @@ describe('experience store', () => {
 });
 
 describe('assistant actions', () => {
-  beforeEach(() => store().reset());
+  beforeEach(() => {
+    store().reset();
+    store().start('free');
+  });
 
   it('move the visitor to rooms and objects', () => {
     expect(dispatchExperienceAction({ type: 'NAVIGATE_TO_ROOM', roomId: 'study-room' }).handled).toBe(true);
@@ -97,6 +100,35 @@ describe('assistant actions', () => {
     const focus = { type: 'FOCUS_OBJECT', sceneId: 'hall', objectId: 'scratch-room-door' } as const;
     expect(dispatchExperienceAction(focus).handled).toBe(true);
     expect(store().travel).toMatchObject({ to: { sceneId: 'hall' }, thenOpen: 'scratch-room-door' });
+  });
+
+  it('run the tour and lead back to reception', () => {
+    expect(dispatchExperienceAction({ type: 'START_TOUR' }).handled).toBe(true);
+    expect(store().tour).toEqual({ stop: 0, status: 'moving' });
+    expect(dispatchExperienceAction({ type: 'END_TOUR' }).handled).toBe(true);
+    expect(store().tour).toBeNull();
+    dispatchExperienceAction({ type: 'RETURN_TO_RECEPTION' });
+    expect(store().travel.to.sceneId).toBe('hall');
+  });
+
+  it('do nothing before the visitor has entered the building', () => {
+    store().reset();
+    const { travel } = store();
+    expect(dispatchExperienceAction({ type: 'START_TOUR' })).toEqual({
+      handled: false,
+      reason: 'not-available',
+    });
+    expect(store().travel).toBe(travel);
+  });
+
+  it('open the conversation at the place of the receptionist', () => {
+    const events: ExperienceEvent[] = [];
+    const stop = onExperienceEvent((event) => events.push(event));
+    store().focusObject('hall', 'salesperson-anchor');
+    walkToTheEnd();
+    stop();
+    expect(events).toContainEqual({ type: 'RECEPTIONIST_CALLED' });
+    expect(store().openObjectId).toBeNull();
   });
 
   it('are refused when the target or the feature does not exist', () => {

@@ -2,28 +2,36 @@
   "name": "@itla/api",
   "version": "0.1.0",
   "private": true,
-  "description": "NestJS API — Phase 01 contains only bootstrap, config validation, error envelope and health endpoint.",
+  "description": "NestJS API: AI receptionist, knowledge base, consultation requests and the staff API.",
   "type": "commonjs",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json && node --enable-source-maps dist/main.js",
     "start": "node --enable-source-maps dist/main.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit",
     "prisma:validate": "prisma validate && prisma format --check",
-    "prisma:generate": "prisma generate"
+    "prisma:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "staff:create": "node dist/cli/create-staff.js",
+    "test:e2e": "pnpm build && vitest run -c vitest.e2e.config.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@itla/scene-config": "workspace:*",
     "@itla/shared-config": "workspace:*",
     "@itla/shared-types": "workspace:*",
     "@nestjs/common": "^12.7.3",
     "@nestjs/core": "^12.7.3",
     "@nestjs/platform-express": "^12.7.3",
+    "@prisma/adapter-pg": "~7.10.1",
+    "@prisma/client": "~7.10.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "prisma": "~7.10.1"
   }
 }

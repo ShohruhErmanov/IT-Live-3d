@@ -1,5 +1,8 @@
 # AI Architecture
 
+> **Built in Phase 04 (24 December 2026):** see [PHASE_04_AI_RECEPTIONIST_ARCHITECTURE](PHASE_04_AI_RECEPTIONIST_ARCHITECTURE.md). Changed: no repair retry (a rejected answer is
+> replaced by the guided answer at once), a provider timeout of 25 s, no streaming of text. The latency targets below are not measured yet.
+
 ## 1. Position in the system
 
 The AI salesperson is a **first-contact assistant**. It answers from approved academy knowledge, recommends courses,

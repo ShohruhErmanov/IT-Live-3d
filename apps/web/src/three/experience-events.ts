@@ -8,6 +8,8 @@ export type ExperienceEvent =
   | { type: 'EXPERIENCE_STARTED'; mode: 'free' | 'guided' }
   | { type: 'SCENE_ENTERED'; sceneId: SceneId }
   | { type: 'OBJECT_OPENED'; sceneId: SceneId; objectId: string }
+  /** The visitor used the place of the receptionist in the hall. */
+  | { type: 'RECEPTIONIST_CALLED' }
   | { type: 'TOUR_STOP_REACHED'; stopId: string; index: number }
   | { type: 'TOUR_ENDED'; completed: boolean }
   | { type: 'ACTION_REJECTED'; action: AssistantActionType; reason: string };

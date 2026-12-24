@@ -1,6 +1,11 @@
 # Virtual Salesperson — Character Pipeline
 
-Phase 01 defines the pipeline only. No character is modelled until Phase 03.
+**State (24 December 2026): no character has been modelled.** The web app is ready for one: contract in
+`packages/scene-config/src/character.ts`, playback in `apps/web/src/three/receptionist`.
+
+To add a model: export `receptionist.glb` to `blender/exports/web/desktop` and `…/mobile`, run
+`pnpm validate:character <file> desktop` and `… mobile`, then enter both file sizes in `RECEPTIONIST_CHARACTER.files`. The empty
+`salesperson_spawn` in `build_academy.py` marks the place. It is written to the GLB with the next export; the app uses the registry.
 
 ## 1. Requirements
 
@@ -31,26 +36,30 @@ Phase 01 defines the pipeline only. No character is modelled until Phase 03.
 
 Action names: `ACT_<id>` where `<id>` ∈ `CHARACTER_ANIMATION_IDS` (`@itla/shared-types`). The AI can request only these.
 
-| Id          | Loop | Length (target) | Notes                                                             |
-| ----------- | ---- | --------------- | ----------------------------------------------------------------- |
-| `idle`      | yes  | 6–10 s          | subtle breathing, weight shift; base layer                        |
-| `greeting`  | no   | 2–3 s           | wave / welcoming gesture, returns to idle pose                    |
-| `talking`   | yes  | 4–8 s           | upper-body gestures; face driven by visemes separately            |
-| `listening` | yes  | 4–6 s           | attentive, slight nods                                            |
-| `thinking`  | yes  | 3–5 s           | used while waiting for LLM response                               |
-| `walking`   | yes  | 1 cycle         | in-place (root motion stripped); NavigationManager moves the root |
-| `pointing`  | no   | 2 s             | points forward-right; runtime IK/aim aligns to target (Phase 04)  |
-| `goodbye`   | no   | 2–3 s           | farewell gesture                                                  |
+| Id           | Loop | Length (target) | Notes                                                             |
+| ------------ | ---- | --------------- | ----------------------------------------------------------------- |
+| `idle`       | yes  | 6–10 s          | subtle breathing, weight shift; base layer                        |
+| `greeting`   | no   | 2–3 s           | wave / welcoming gesture, returns to idle pose                    |
+| `talking`    | yes  | 4–8 s           | upper-body gestures; face driven by visemes separately            |
+| `listening`  | yes  | 4–6 s           | attentive, slight nods                                            |
+| `thinking`   | yes  | 3–5 s           | used while waiting for LLM response                               |
+| `walking`    | yes  | 1 cycle         | in-place (root motion stripped); NavigationManager moves the root |
+| `pointing`   | no   | 2 s             | points forward-right; runtime IK/aim aligns to target (Phase 04)  |
+| `goodbye`    | no   | 2–3 s           | farewell gesture                                                  |
+| `waving`     | no   | 2 s             | wave without words                                                |
+| `explaining` | yes  | 4–8 s           | open hands, calmer than `talking`                                 |
+
+Only `idle` is required. A missing clip is replaced by a similar one (`CLIP_FALLBACK`).
 
 Body animations must not key the face shape keys (face is controlled at runtime by expression + lip-sync layers).
 
 ## 4. Runtime compatibility (must be validated, not assumed)
 
-A Blender rig does not automatically work in three.js. Phase 03 **gate**: a test GLB with the rig + all actions + shape
+A Blender rig does not automatically work in three.js. **Gate**: a test GLB with the rig + all actions + shape
 keys must pass:
 
 1. glTF-Validator: 0 errors.
-2. three.js load test (automated, headless browser): skeleton bone count, all 8 clips present with expected names,
+2. three.js load test (automated, headless browser): skeleton bone count, all clips present with expected names,
    morph target dictionary contains all viseme and expression names.
 3. Visual check in the web app: no skin tearing, correct facing direction, feet on floor, clip transitions (crossfade
    0.2–0.4 s) without popping.
@@ -62,7 +71,7 @@ Only after this gate is the character integrated into rooms.
 
 Concept art & approval → base mesh → retopology (quad, animation-friendly loops) → UV → texturing (PBR, 2K) → rig
 → weight paint → shape keys → animation (hand-keyed or mocap cleanup) → bake actions → validation → export
-(`character/salesperson.glb`, desktop + mobile LOD) → runtime test.
+(`receptionist.glb`, desktop + mobile LOD) → runtime test.
 
 ## 6. Legal/ethical
 

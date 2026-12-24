@@ -1,5 +1,10 @@
 # API Contract (v1)
 
+> **Built in Phase 04 (24 December 2026):** conversations, voice, requests, courses, knowledge and staff login. The routes that exist are in
+> [PHASE_04_API_CONTRACTS](PHASE_04_API_CONTRACTS.md); where the tables below differ, that document is right. Differences: list data is
+> in `meta`, not `page`; events instead of Socket.IO ([ADR-013](adr/ADR-013-conversation-transport.md)); a staff cookie instead of a JWT
+> ([ADR-014](adr/ADR-014-staff-sessions.md)); `POST /leads` instead of `/bookings` and `/leads/handoff`. Everything else is still a plan.
+
 ## 1. Conventions
 
 - Base URL: `/api/v1` (versioned in the path; breaking changes → `/api/v2`, old version supported ≥ 6 months).

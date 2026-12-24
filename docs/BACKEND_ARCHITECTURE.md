@@ -1,5 +1,8 @@
 # Backend Architecture (`apps/api`)
 
+> **Built in Phase 04 (24 December 2026):** modules `ai`, `conversations`, `knowledge`, `courses`, `leads`, `voice`, `visitors`, `receptionist`, `auth`, `admin`,
+> `database`. Retention runs at start and once a day without `@nestjs/schedule`; the rate limiter is our own (`common/rate-limiter.ts`).
+
 ## 1. Style
 
 **Modular monolith** on NestJS 12: one deployable, strict module boundaries, each module owning its tables. Splitting a

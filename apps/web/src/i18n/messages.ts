@@ -1,4 +1,5 @@
 import type { Locale } from '@itla/shared-types';
+import { receptionistMessages } from './receptionist-messages';
 
 /**
  * UI dictionary. Texts about rooms and objects live next to their positions in `@itla/scene-config`; academy content
@@ -6,6 +7,7 @@ import type { Locale } from '@itla/shared-types';
  */
 const messages = {
   uz: {
+    ...receptionistMessages.uz,
     enter: 'Virtual akademiyaga kirish',
     tagline: "Akademiyani ko'chadan o'quv xonasigacha aylanib chiqing",
     language: 'Til',
@@ -57,6 +59,7 @@ const messages = {
     home: 'Bosh sahifa',
   },
   ru: {
+    ...receptionistMessages.ru,
     enter: 'Войти в виртуальную академию',
     tagline: 'Пройдите по академии: от улицы до учебной комнаты',
     language: 'Язык',
@@ -108,6 +111,7 @@ const messages = {
     home: 'На главную',
   },
   en: {
+    ...receptionistMessages.en,
     enter: 'Enter the virtual academy',
     tagline: 'Walk through the academy, from the street to the study room',
     language: 'Language',

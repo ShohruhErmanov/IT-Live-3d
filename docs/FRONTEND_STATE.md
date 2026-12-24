@@ -4,9 +4,9 @@
 
 | Kind                   | Tool                                  | Examples                                                             | Never               |
 | ---------------------- | ------------------------------------- | -------------------------------------------------------------------- | ------------------- |
-| Server state           | TanStack Query (Phase 04)             | courses, lessons, projects, asset manifest                           | copied into Zustand |
+| Server state           | TanStack Query (planned)              | courses, lessons, projects, asset manifest                           | copied into Zustand |
 | UI / experience state  | Zustand `experience-store`            | locale, navigation mode, quality tier, current location, open panels | per-frame values    |
-| Conversation state     | Zustand `assistant-store` (Phase 05)  | messages, status (idle/listening/thinking/speaking), pending actions | raw audio buffers   |
+| Conversation state     | Zustand `receptionist-store`          | messages, status (idle/listening/thinking/speaking), pending actions | raw audio buffers   |
 | Per-frame 3D state     | Managers / refs                       | positions, mixer time, raycast hits                                  | React state         |
 | URL state              | Router                                | deep-linked scene, course slug                                       | secrets, PII        |
 | Persistent preferences | `localStorage` (via store middleware) | locale, captions on/off, quality override                            | anything personal   |
@@ -17,20 +17,12 @@
 journey (`travel`, `travelling`), `nearbyObjectId`, `openObjectId` and `tour` (stop and status). Components call its actions, e.g.
 `goTo`, `activateObject`, `startTour`; `WalkControls` reports `enterScene` and `arrive`. Position and view angles stay in refs.
 
-## 3. Assistant store (Phase 05 design)
+## 3. Receptionist store
 
-```ts
-type AssistantStatus = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'error';
-interface AssistantState {
-  conversationId: string | null;
-  status: AssistantStatus;
-  messages: { id: string; role: 'visitor' | 'assistant'; text: string }[];
-  queue: AssistantAction[]; // validated actions waiting for the dispatcher
-}
-```
-
-The dispatcher consumes `queue` sequentially: `SPEAK` waits for TTS completion (or caption reading time) before the next
-blocking action; non-blocking actions (`SET_EXPRESSION`) apply immediately.
+`apps/web/src/features/receptionist/receptionist-store.ts` holds the conversation, messages, language, sound and the state of
+`receptionist-machine.ts` (idle, greeting, listening, processing, speaking, guiding, error). The machine is a pure function, tested
+without a browser. Panel and 3D figure read the same state. Actions of an answer wait for a click; see
+[PHASE_04_AI_RECEPTIONIST_ARCHITECTURE](PHASE_04_AI_RECEPTIONIST_ARCHITECTURE.md) section 4.
 
 ## 4. Rules
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LocalizedTextSchema, SceneIdSchema, SceneObjectIdSchema } from '@itla/shared-types';
+import { LocalizedTextSchema, RoomIdSchema, SceneIdSchema, SceneObjectIdSchema } from '@itla/shared-types';
 
 /**
  * Right-handed, Y-up, metres — glTF space after Blender's Z-up → Y-up export conversion. All scenes share the origin of
@@ -105,6 +105,12 @@ export const InteractionSchema = z.discriminatedUnion('type', [
     exitId: SceneObjectIdSchema,
     reachM: z.number().positive(),
   }),
+  /** Opens the conversation with the virtual receptionist. */
+  z.object({
+    type: z.literal('receptionist'),
+    reachM: z.number().positive(),
+    standAt: Vec3Schema,
+  }),
 ]);
 export type Interaction = z.infer<typeof InteractionSchema>;
 
@@ -116,7 +122,7 @@ export const InteractiveObjectSchema = z.object({
   position: Vec3Schema,
   /** Moves the marker up (+) or down (-) from the middle, so that it does not cover the lettering of a sign. */
   markerOffsetM: z.number().min(-1).max(1).optional(),
-  /** Missing = reserved place that the visitor does not see (e.g. where the future assistant will stand). */
+  /** Missing = reserved place that the visitor does not see (e.g. where a future exhibit will stand). */
   interaction: InteractionSchema.optional(),
 });
 export type InteractiveObject = z.infer<typeof InteractiveObjectSchema>;
@@ -135,7 +141,7 @@ export const ROOM_CATEGORIES = [
 
 /** A room of the academy as visitors know it. Several rooms can belong to one scene (rooms 0, 1, 2, 5, 7 are fronts in the hall). */
 export const RoomSchema = z.object({
-  id: SceneObjectIdSchema,
+  id: RoomIdSchema,
   name: LocalizedTextSchema,
   description: LocalizedTextSchema,
   category: z.enum(ROOM_CATEGORIES),

@@ -30,3 +30,8 @@ export function moduleFiles(id: AcademyModule, tier: QualityTier): Record<string
     ),
   };
 }
+
+/** The receptionist's model; it exists only once RECEPTIONIST_CHARACTER names its file sizes. */
+export function characterUrl(tier: QualityTier): string {
+  return `${base(tier)}/receptionist.glb`;
+}

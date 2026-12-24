@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCENE_IDS } from '@itla/shared-types';
+import { ROOM_IDS, SCENE_IDS } from '@itla/shared-types';
 import { SCENE_REGISTRY, getScene } from './registry.js';
 import { ROOM_REGISTRY, getRoom } from './rooms.js';
 import { GUIDED_TOUR } from './tour.js';
@@ -12,6 +12,10 @@ describe('scene registry', () => {
 
   it('registers every scene id exactly once', () => {
     expect(SCENE_REGISTRY.map((s) => s.id).sort()).toEqual([...SCENE_IDS].sort());
+  });
+
+  it('registers every room of the navigation allowlist exactly once', () => {
+    expect(ROOM_REGISTRY.map((r) => r.id).sort()).toEqual([...ROOM_IDS].sort());
   });
 
   it('marks all dimensions as provisional until the academy supplies a measurement', () => {

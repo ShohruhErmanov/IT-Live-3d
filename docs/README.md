@@ -36,6 +36,10 @@ Reconstruction of the real academy: [3D_REFERENCE_AUDIT](3D_REFERENCE_AUDIT.md) 
 [AI_ARCHITECTURE](AI_ARCHITECTURE.md) · [AI_SALESPERSON_BEHAVIOR](AI_SALESPERSON_BEHAVIOR.md) ·
 [AI_KNOWLEDGE_BASE](AI_KNOWLEDGE_BASE.md) · [AI_CHARACTER_INTEGRATION](AI_CHARACTER_INTEGRATION.md)
 
+Phase 04, as built: [audit](PHASE_04_AI_RECEPTIONIST_AUDIT.md) · [architecture](PHASE_04_AI_RECEPTIONIST_ARCHITECTURE.md) ·
+[knowledge base](PHASE_04_KNOWLEDGE_BASE_SPECIFICATION.md) · [voice](PHASE_04_VOICE_AI_SPECIFICATION.md) ·
+[security and privacy](PHASE_04_SECURITY_AND_PRIVACY.md) · [API](PHASE_04_API_CONTRACTS.md) · [report](PHASE_04_COMPLETION_REPORT.md)
+
 ## Backend, data, security
 
 [BACKEND_ARCHITECTURE](BACKEND_ARCHITECTURE.md) · [API_CONTRACT](API_CONTRACT.md) · [DATABASE_SCHEMA](DATABASE_SCHEMA.md) ·
@@ -65,6 +69,8 @@ Reconstruction of the real academy: [3D_REFERENCE_AUDIT](3D_REFERENCE_AUDIT.md) 
 | [010](adr/ADR-010-character-animation-integration.md) | Armature + morph targets, enum clip ids                       |
 | [011](adr/ADR-011-asset-storage.md)                   | Object storage + CDN, metadata in PostgreSQL, Redis deferred  |
 | [012](adr/ADR-012-performance-strategy.md)            | Tiered budgets as code, adaptive quality, 2D fallback         |
+| [013](adr/ADR-013-conversation-transport.md)          | HTTP and server-sent events instead of Socket.IO              |
+| [014](adr/ADR-014-staff-sessions.md)                  | Staff sessions in the database instead of JWT                 |
 
 ADRs are append-only: to change a decision, add a new ADR that supersedes the old one.
 

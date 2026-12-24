@@ -7,6 +7,12 @@ export function useExperienceKeys(active: boolean): void {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      // Typing to the receptionist is not steering.
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input, textarea, select, [role=dialog]')
+      )
+        return;
       const store = useExperienceStore.getState();
       if (event.code === 'Escape') store.closeObject();
       if (event.code !== 'KeyE' || store.travelling) return;

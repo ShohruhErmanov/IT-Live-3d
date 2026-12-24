@@ -1,5 +1,10 @@
 # AI ↔ Character Integration
 
+> **Built in Phase 04 (24 December 2026):** new actions `START_TOUR`, `END_TOUR`, `RETURN_TO_RECEPTION`, `SHOW_ROOM_INFO`; new clips `waving`, `explaining`; turns carry `mode` and
+> `suggestions`. There is no action queue: actions that move the visitor are buttons. For Uzbek the mouth follows the loudness (section 5,
+> point 3), because the provider sends no visemes. See
+> [PHASE_04_AI_RECEPTIONIST_ARCHITECTURE](PHASE_04_AI_RECEPTIONIST_ARCHITECTURE.md).
+
 ## 1. Action contract (implemented)
 
 Source: `packages/shared-types/src/assistant-actions.ts` (zod schemas, unit-tested).

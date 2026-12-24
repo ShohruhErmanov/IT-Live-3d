@@ -8,6 +8,7 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { ApiErrorCode, ApiErrorResponse } from '@itla/shared-types';
+import { isDatabaseUnavailable } from './database-errors';
 
 const STATUS_TO_CODE: Record<number, ApiErrorCode> = {
   [HttpStatus.BAD_REQUEST]: 'VALIDATION_FAILED',
@@ -21,37 +22,57 @@ const STATUS_TO_CODE: Record<number, ApiErrorCode> = {
   [HttpStatus.SERVICE_UNAVAILABLE]: 'UPSTREAM_UNAVAILABLE',
 };
 
+const logger = new Logger('AllExceptionsFilter');
+
 interface MinimalResponse {
+  headersSent?: boolean;
   status(code: number): { json(body: unknown): void };
 }
 
-/**
- * Converts every exception into the uniform error envelope (docs/API_CONTRACT.md §2).
- * Internal error details are logged server-side with the request id and never returned to the client.
- */
+function statusOf(exception: unknown): number {
+  if (exception instanceof HttpException) return exception.getStatus();
+  if (isDatabaseUnavailable(exception)) return HttpStatus.SERVICE_UNAVAILABLE;
+  // Errors of the body parser (too large, malformed JSON) carry the HTTP status themselves.
+  const status = (exception as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500
+    ? status
+    : HttpStatus.INTERNAL_SERVER_ERROR;
+}
+
+function detailsOf(exception: unknown): ApiErrorResponse['error']['details'] {
+  if (!(exception instanceof HttpException)) return undefined;
+  const response = exception.getResponse();
+  return typeof response === 'object'
+    ? (response as { details?: ApiErrorResponse['error']['details'] }).details
+    : undefined;
+}
+
+/** The public form of an error. Details of internal errors stay in the server log, next to the request id. */
+export function toErrorBody(exception: unknown): { status: number; body: ApiErrorResponse } {
+  const status = statusOf(exception);
+  const requestId = randomUUID();
+  if (status >= 500) {
+    logger.error(`[${requestId}] ${exception instanceof Error ? exception.stack : String(exception)}`);
+  }
+  const details = detailsOf(exception);
+  const message =
+    status === 503
+      ? 'Service temporarily unavailable'
+      : status >= 500
+        ? 'Internal server error'
+        : exception instanceof Error
+          ? exception.message
+          : 'Error';
+  const code = STATUS_TO_CODE[status] ?? (status < 500 ? 'VALIDATION_FAILED' : 'INTERNAL_ERROR');
+  return { status, body: { error: { code, message, requestId, ...(details && { details }) } } };
+}
+
+/** Converts every exception into the uniform error envelope (docs/API_CONTRACT.md §2). */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
-  private readonly logger = new Logger(AllExceptionsFilter.name);
-
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<MinimalResponse>();
-    const requestId = randomUUID();
-    const status =
-      exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-    const code = STATUS_TO_CODE[status] ?? 'INTERNAL_ERROR';
-
-    if (status >= 500) {
-      this.logger.error(`[${requestId}] ${exception instanceof Error ? exception.stack : String(exception)}`);
-    }
-
-    const body: ApiErrorResponse = {
-      error: {
-        code,
-        message:
-          status >= 500 ? 'Internal server error' : exception instanceof Error ? exception.message : 'Error',
-        requestId,
-      },
-    };
-    response.status(status).json(body);
+    const { status, body } = toErrorBody(exception);
+    if (!response.headersSent) response.status(status).json(body);
   }
 }

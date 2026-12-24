@@ -9,13 +9,34 @@ export const SceneIdSchema = z.enum(SCENE_IDS);
 export type SceneId = z.infer<typeof SceneIdSchema>;
 
 /**
+ * Rooms as visitors know them; several rooms can share one scene. Allowlist for every navigation the assistant may
+ * propose. `ROOM_REGISTRY` in `@itla/scene-config` must describe exactly these rooms (tested there).
+ */
+export const ROOM_IDS = [
+  'entrance',
+  'staircase',
+  'hall',
+  'reception',
+  'hr-room',
+  'claude-room',
+  'scratch-room',
+  'room-7',
+  'study-room',
+  'kitchen',
+] as const;
+export const RoomIdSchema = z.enum(ROOM_IDS);
+export type RoomId = z.infer<typeof RoomIdSchema>;
+
+/**
  * Animation clips the salesperson character is required to ship (docs/BLENDER_CHARACTER_PIPELINE.md).
  * The AI may only request clips from this list — never free-form names.
  */
 export const CHARACTER_ANIMATION_IDS = [
   'idle',
   'greeting',
+  'waving',
   'talking',
+  'explaining',
   'listening',
   'thinking',
   'walking',

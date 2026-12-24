@@ -1,0 +1,218 @@
+import { z } from 'zod';
+import { EntityIdSchema } from './ids.js';
+import { LocaleSchema, LocalizedTextSchema } from './locale.js';
+
+/** Staff API of the receptionist (docs/PHASE_04_API_CONTRACTS.md §3). */
+
+export const STAFF_ROLES = ['OWNER', 'ADMIN', 'CONTENT_MANAGER', 'SALES_MANAGER', 'VIEWER'] as const;
+export const StaffRoleSchema = z.enum(STAFF_ROLES);
+export type StaffRole = z.infer<typeof StaffRoleSchema>;
+
+/** Who may do what (docs/ADMIN_ARCHITECTURE.md §4). The API enforces it; the admin app only hides what is not allowed. */
+export const PERMISSIONS = {
+  viewOverview: ['OWNER', 'ADMIN', 'CONTENT_MANAGER', 'SALES_MANAGER', 'VIEWER'],
+  editContent: ['OWNER', 'ADMIN', 'CONTENT_MANAGER'],
+  publishContent: ['OWNER', 'ADMIN'],
+  viewConversations: ['OWNER', 'ADMIN', 'SALES_MANAGER'],
+  manageLeads: ['OWNER', 'ADMIN', 'SALES_MANAGER'],
+  deleteLeads: ['OWNER', 'ADMIN'],
+  manageSettings: ['OWNER', 'ADMIN'],
+} as const satisfies Record<string, readonly StaffRole[]>;
+export type Permission = keyof typeof PERMISSIONS;
+
+export function hasPermission(role: StaffRole, permission: Permission): boolean {
+  return (PERMISSIONS[permission] as readonly StaffRole[]).includes(role);
+}
+
+export const LoginRequestSchema = z.strictObject({
+  email: z.email().max(254).toLowerCase(),
+  password: z.string().min(1).max(200),
+});
+
+export const StaffProfileSchema = z.object({
+  id: EntityIdSchema,
+  displayName: z.string(),
+  role: StaffRoleSchema,
+});
+export type StaffProfile = z.infer<typeof StaffProfileSchema>;
+
+// ---- Settings --------------------------------------------------------------------------------------------------------
+
+export const ReceptionistSettingsSchema = z.strictObject({
+  enabled: z.boolean(),
+  /** Off = guided mode even if a provider is configured. */
+  aiEnabled: z.boolean(),
+  voiceEnabled: z.boolean(),
+  locales: z.array(LocaleSchema).min(1).max(3),
+  /** Notes on tone and emphasis. They are added below the fixed rules and cannot change them. */
+  extraInstructions: z.string().trim().max(4000),
+  /** Model turns per day for all visitors together; protects against cost abuse. */
+  dailyAiTurns: z.number().int().min(0).max(100_000),
+});
+export type ReceptionistSettings = z.infer<typeof ReceptionistSettingsSchema>;
+
+/** Which adapters the server runs. Names only: a key is never part of any response. */
+export interface ProviderStatus {
+  kind: 'llm' | 'embedding' | 'speech-to-text' | 'text-to-speech';
+  id: string | null;
+  configured: boolean;
+}
+
+// ---- Courses ---------------------------------------------------------------------------------------------------------
+
+const count = (max: number) => z.number().int().min(1).max(max).nullable();
+
+export const CourseInputSchema = z
+  .strictObject({
+    slug: z
+      .string()
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+      .max(60),
+    title: LocalizedTextSchema,
+    summary: LocalizedTextSchema,
+    description: LocalizedTextSchema,
+    learningOutcomes: z.array(LocalizedTextSchema).max(30),
+    prerequisites: LocalizedTextSchema.nullable(),
+    tags: z.array(z.string().trim().min(1).max(40)).max(20),
+    minAge: count(99),
+    maxAge: count(99),
+    durationWeeks: count(260),
+    lessonsPerWeek: count(14),
+    lessonMinutes: count(600),
+    priceMinor: z.number().int().min(0).max(2_000_000_000).nullable(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .nullable(),
+    priceVisible: z.boolean(),
+    scheduleNote: LocalizedTextSchema.nullable(),
+    trialLessonPolicy: LocalizedTextSchema.nullable(),
+    evaluationMethod: LocalizedTextSchema.nullable(),
+    certificateNote: LocalizedTextSchema.nullable(),
+    sortOrder: z.number().int().min(0).max(10_000),
+  })
+  .refine((c) => c.minAge === null || c.maxAge === null || c.minAge <= c.maxAge, {
+    path: ['maxAge'],
+    message: 'The highest age is below the lowest age.',
+  })
+  .refine((c) => !c.priceVisible || (c.priceMinor !== null && c.currency !== null), {
+    path: ['priceVisible'],
+    message: 'A price and a currency are needed before the price can be shown.',
+  });
+export type CourseInput = z.infer<typeof CourseInputSchema>;
+export type AdminCourse = CourseInput & {
+  id: string;
+  status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+  revision: number;
+  updatedAt: string;
+};
+
+// ---- Knowledge base --------------------------------------------------------------------------------------------------
+
+export const KnowledgeInputSchema = z.strictObject({
+  /** Dotted topic, e.g. `academy.about`, `policy.trial-lesson`, `faq.parking`. */
+  topic: z
+    .string()
+    .regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/)
+    .max(100),
+  locale: LocaleSchema,
+  title: z.string().trim().min(1).max(200),
+  content: z.string().trim().min(1).max(20_000),
+  /** After this moment the document is no longer used, until someone confirms it again. */
+  validUntil: z.iso.datetime().nullable(),
+});
+export type KnowledgeInput = z.infer<typeof KnowledgeInputSchema>;
+
+export const KNOWLEDGE_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'RETIRED'] as const;
+export type KnowledgeStatus = (typeof KNOWLEDGE_STATUSES)[number];
+/** Steps a person can take; which ones are possible depends on the current status. */
+export const KnowledgeTransitionSchema = z.strictObject({
+  action: z.enum(['submit', 'return', 'approve', 'retire']),
+});
+export type KnowledgeTransition = z.infer<typeof KnowledgeTransitionSchema>['action'];
+
+export type AdminKnowledgeDocument = KnowledgeInput & {
+  id: string;
+  version: number;
+  status: KnowledgeStatus;
+  indexStatus: 'PENDING' | 'INDEXED' | 'FAILED';
+  indexError: string | null;
+  chunkCount: number;
+  /** Chunks that also have a vector; 0 means text search only. */
+  embeddedCount: number;
+  updatedAt: string;
+};
+
+// ---- Leads, conversations, questions ---------------------------------------------------------------------------------
+
+export const LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'CONVERTED', 'LOST'] as const;
+export const LeadUpdateSchema = z.strictObject({ status: z.enum(LEAD_STATUSES) });
+export const QuestionUpdateSchema = z.strictObject({ resolved: z.boolean() });
+
+export interface AdminLead {
+  id: string;
+  kind: 'trial-lesson' | 'callback';
+  status: (typeof LEAD_STATUSES)[number];
+  contactName: string;
+  phone: string | null;
+  email: string | null;
+  preferredLocale: string;
+  studentAgeBand: string | null;
+  courseTitle: string | null;
+  preferredTime: string | null;
+  note: string | null;
+  consentVersion: string;
+  consentAt: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface AdminConversationSummary {
+  id: string;
+  locale: string;
+  status: 'ACTIVE' | 'HANDED_OFF' | 'CLOSED';
+  startedAt: string;
+  messageCount: number;
+  unknownCount: number;
+}
+
+export interface AdminMessage {
+  id: string;
+  role: 'VISITOR' | 'ASSISTANT' | 'STAFF' | 'SYSTEM';
+  text: string;
+  grounding: string | null;
+  sources: string[];
+  provider: string | null;
+  createdAt: string;
+}
+
+export interface AdminQuestion {
+  id: string;
+  locale: string;
+  text: string;
+  resolved: boolean;
+  createdAt: string;
+}
+
+export interface UsageDay {
+  day: string;
+  kind: string;
+  provider: string;
+  calls: number;
+  failures: number;
+  inputTokens: number;
+  outputTokens: number;
+  averageMs: number;
+}
+
+export interface AdminOverview {
+  mode: 'ai' | 'guided';
+  providers: ProviderStatus[];
+  courses: { published: number; total: number };
+  knowledge: { approved: number; total: number; notIndexed: number };
+  newLeads: number;
+  openQuestions: number;
+  conversationsToday: number;
+  aiTurnsToday: number;
+  recentErrors: { at: string; kind: string; provider: string; reason: string }[];
+}

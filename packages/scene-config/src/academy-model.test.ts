@@ -219,8 +219,9 @@ describe('academy model', () => {
   });
 
   it('objects lie on the exported geometry', () => {
-    const floating = usable.filter(({ object: { position } }) => {
-      const [x, y, z] = position;
+    const floating = usable.filter(({ object }) => {
+      const [x, y, z] = object.position;
+      if (object.interaction?.type === 'receptionist') return false; // a place in the room, not a thing
       return near(triangles, { x, y, z }, 0.2, 0.2, 0.2).length === 0;
     });
     // The glass leaf of the study room stands open: both sides of this door mark the empty doorway.
