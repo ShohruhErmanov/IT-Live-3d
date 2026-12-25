@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { DEFAULT_LOCALE } from '@itla/shared-config';
-import type { Locale, SceneId } from '@itla/shared-types';
-import { GUIDED_TOUR, getRoom, getScene, type InteractiveObject } from '@itla/scene-config';
+import type { Locale, RoomId, SceneId } from '@itla/shared-types';
+import { getRoom, getScene, type InteractiveObject } from '@itla/scene-config';
 import { freeAspect } from '../three/receptionist/panel-shift';
-import { includeGuide } from '../three/navigation/guide-view';
+import { includeInView } from '../three/navigation/guide-view';
 import { emitExperienceEvent } from '../three/experience-events';
 import { isUsableFrom } from '../three/interaction/pick';
 import {
@@ -15,6 +15,7 @@ import {
   type SceneLocation,
 } from '../three/navigation/scene-graph';
 import { visitor } from '../three/navigation/visitor';
+import { tourOrder, tourStop } from './tour-content';
 
 export type NavigationMode = 'guided' | 'free';
 export type QualityTier = 'desktop' | 'mobile';
@@ -30,13 +31,24 @@ export interface Travel {
 }
 
 export interface TourState {
-  /** Index in GUIDED_TOUR. */
-  stop: number;
+  /** Rooms of this tour in their order. */
+  order: readonly RoomId[];
+  index: number;
+  /** The visitor asked about one room only. */
+  single: boolean;
+  /** `at-stop`: visitor and guide have both arrived. */
   status: 'moving' | 'at-stop' | 'paused';
+  visitorThere: boolean;
+  guideThere: boolean;
 }
+
+/** Room of the current stop. */
+export const tourRoom = ({ order, index }: Pick<TourState, 'order' | 'index'>): RoomId => order[index]!;
 
 interface ExperienceState {
   locale: Locale;
+  /** Set by the visitor, so the default language of the academy no longer applies. */
+  localeChosen: boolean;
   qualityTier: QualityTier;
   /** The visitor uses fingers: joystick instead of keyboard hints. */
   touch: boolean;
@@ -47,6 +59,8 @@ interface ExperienceState {
   sceneId: SceneId;
   travel: Travel;
   travelling: boolean;
+  /** No way leads to the destination of the last journey. Nobody is moved there without being asked. */
+  noWay: boolean;
   /** Object in front of the visitor that E or a tap would use. */
   nearbyObjectId: string | null;
   /** Object whose card is open; the view is zoomed on it. */
@@ -54,6 +68,7 @@ interface ExperienceState {
   tour: TourState | null;
 
   setLocale: (locale: Locale) => void;
+  setDefaultLocale: (locale: Locale) => void;
   start: (mode: NavigationMode) => void;
   /** Back to the welcome screen state; called when the visitor leaves the academy. */
   reset: () => void;
@@ -66,6 +81,11 @@ interface ExperienceState {
   arrive: (travelId: number) => void;
   /** The visitor took over the controls on the way. */
   interruptTravel: () => void;
+  /** The visitor or the guide found no way. */
+  reportNoWay: () => void;
+  /** Goes to the destination of the last journey at once, because the visitor pressed that button. */
+  goDirectly: () => void;
+  dismissNoWay: () => void;
   setNearbyObject: (id: string | null) => void;
   /** Opens an object of the current scene; walks there first if it is out of reach. */
   activateObject: (id: string) => void;
@@ -73,23 +93,34 @@ interface ExperienceState {
   focusObject: (sceneId: SceneId, id: string) => void;
   closeObject: () => void;
   startTour: () => void;
+  /** Leads to one room and explains it. During a full tour it jumps to that stop. */
+  explainRoom: (roomId: RoomId) => void;
+  /** The guide stands at the current stop. */
+  guideArrived: () => void;
   nextStop: () => void;
+  previousStop: () => void;
   pauseTour: () => void;
   resumeTour: () => void;
   endTour: () => void;
 }
 
-const media = (query: string) => typeof window !== 'undefined' && window.matchMedia(query).matches;
+export const media = (query: string) => typeof window !== 'undefined' && window.matchMedia(query).matches;
 
 const INITIAL_VISIT = {
   started: false,
   navigationMode: 'free',
   sceneId: INITIAL_LOCATION.sceneId,
   travelling: false,
+  noWay: false,
   nearbyObjectId: null,
   openObjectId: null,
   tour: null,
 } as const;
+
+/** Anybody this high is upstairs already; the tour then leaves out the entrance. */
+const UPSTAIRS_EYES_M = 4.5;
+/** Still at the stop, although the visitor looked around a little. */
+const STILL_THERE_M = 2.5;
 
 export function findObject(sceneId: SceneId, id: string | null): InteractiveObject | null {
   return (
@@ -104,19 +135,33 @@ export const useExperienceStore = create<ExperienceState>()((set, get) => {
     set({
       travel: { id: get().travel.id + 1, to, style: chosen, thenOpen },
       travelling: true,
+      noWay: false,
       openObjectId: null,
       nearbyObjectId: null,
       // A cut shows the destination at once, so its modules have to be the visible ones.
       ...(chosen === 'cut' && { sceneId: to.sceneId }),
     });
   };
-  const goToStop = (stop: number) => {
-    const { roomId, guideAt } = GUIDED_TOUR[stop]!;
-    const room = getRoom(roomId);
+  const goToStop = (index: number, { order, single }: Pick<TourState, 'order' | 'single'> = get().tour!) => {
+    const { roomId, entryPointId, guideAt } = tourStop(order[index]!);
+    const { sceneId } = getRoom(roomId);
     const aspect = typeof window === 'undefined' ? 1 : freeAspect(window.innerWidth, window.innerHeight);
-    set({ tour: { stop, status: 'moving' }, navigationMode: 'guided' });
-    const arrival = destinationOf({ sceneId: room.sceneId, entryPointId: room.entryPointId });
-    travelTo(includeGuide(arrival, guideAt, aspect));
+    set({
+      tour: { order, single, index, status: 'moving', visitorThere: false, guideThere: false },
+      navigationMode: 'guided',
+    });
+    travelTo(includeInView(destinationOf({ sceneId, entryPointId }), guideAt, aspect));
+  };
+  /** The explanation begins when both stand at their places. */
+  const checkStop = () => {
+    const { tour } = get();
+    if (tour?.status !== 'moving' || !tour.visitorThere || !tour.guideThere) return;
+    set({ tour: { ...tour, status: 'at-stop' } });
+    emitExperienceEvent({ type: 'TOUR_STOP_REACHED', roomId: tourRoom(tour), index: tour.index });
+  };
+  const finishTour = (completed: boolean) => {
+    set({ tour: null, navigationMode: 'free', travelling: false, noWay: false });
+    emitExperienceEvent({ type: 'TOUR_ENDED', completed });
   };
   const open = (id: string) => {
     if (findObject(get().sceneId, id)?.interaction?.type === 'receptionist') {
@@ -135,12 +180,16 @@ export const useExperienceStore = create<ExperienceState>()((set, get) => {
 
   return {
     locale: DEFAULT_LOCALE,
+    localeChosen: false,
     qualityTier: media('(pointer: coarse)') ? 'mobile' : 'desktop',
     touch: media('(pointer: coarse)'),
     ...INITIAL_VISIT,
     travel: { id: 0, to: destinationOf(INITIAL_LOCATION), style: 'cut', thenOpen: null },
 
-    setLocale: (locale) => set({ locale }),
+    setLocale: (locale) => set({ locale, localeChosen: true }),
+    setDefaultLocale: (locale) => {
+      if (!get().localeChosen) set({ locale });
+    },
     start: (mode) => {
       set({ started: true, navigationMode: mode });
       emitExperienceEvent({ type: 'EXPERIENCE_STARTED', mode });
@@ -176,12 +225,8 @@ export const useExperienceStore = create<ExperienceState>()((set, get) => {
       if (travelId !== travel.id) return;
       set({ travelling: false });
       if (tour?.status === 'moving') {
-        set({ tour: { ...tour, status: 'at-stop' } });
-        emitExperienceEvent({
-          type: 'TOUR_STOP_REACHED',
-          stopId: GUIDED_TOUR[tour.stop]!.id,
-          index: tour.stop,
-        });
+        set({ tour: { ...tour, visitorThere: true } });
+        checkStop();
       }
       if (travel.thenOpen) open(travel.thenOpen);
     },
@@ -190,6 +235,16 @@ export const useExperienceStore = create<ExperienceState>()((set, get) => {
       set({ travelling: false });
       pauseIfGuided();
     },
+    reportNoWay: () => {
+      pauseIfGuided();
+      set({ travelling: false, noWay: true });
+    },
+    goDirectly: () => {
+      const { travel, tour } = get();
+      if (tour) set({ tour: { ...tour, status: 'moving', visitorThere: false, guideThere: false } });
+      travelTo(travel.to, travel.thenOpen, 'cut');
+    },
+    dismissNoWay: () => set({ noWay: false }),
     setNearbyObject: (nearbyObjectId) => {
       if (nearbyObjectId !== get().nearbyObjectId) set({ nearbyObjectId });
     },
@@ -210,25 +265,48 @@ export const useExperienceStore = create<ExperienceState>()((set, get) => {
     closeObject: () => {
       if (get().openObjectId) set({ openObjectId: null });
     },
-    startTour: () => goToStop(0),
+    startTour: () => {
+      const order = tourOrder();
+      const skipped = order[0] === 'entrance' && order.length > 1 && visitor.y > UPSTAIRS_EYES_M ? 1 : 0;
+      goToStop(skipped, { order, single: false });
+    },
+    explainRoom: (roomId) => {
+      const { tour } = get();
+      const index = tour && !tour.single ? tour.order.indexOf(roomId) : -1;
+      if (index >= 0) goToStop(index);
+      else goToStop(0, { order: [roomId], single: true });
+    },
+    guideArrived: () => {
+      const { tour } = get();
+      if (tour?.status !== 'moving' || tour.guideThere) return;
+      set({ tour: { ...tour, guideThere: true } });
+      checkStop();
+    },
     nextStop: () => {
       const { tour } = get();
       if (!tour) return;
-      if (tour.stop + 1 < GUIDED_TOUR.length) goToStop(tour.stop + 1);
-      else {
-        set({ tour: null, navigationMode: 'free' });
-        emitExperienceEvent({ type: 'TOUR_ENDED', completed: true });
-      }
+      if (tour.index + 1 < tour.order.length) goToStop(tour.index + 1);
+      else finishTour(true);
     },
-    pauseTour: pauseIfGuided,
-    resumeTour: () => {
+    previousStop: () => {
       const { tour } = get();
-      if (tour) goToStop(tour.stop);
+      if (tour) goToStop(Math.max(0, tour.index - 1));
+    },
+    pauseTour: () => {
+      pauseIfGuided();
+      set({ travelling: false });
+    },
+    resumeTour: () => {
+      const { tour, travel } = get();
+      if (tour?.status !== 'paused') return;
+      const [x, , z] = travel.to.position;
+      const stayed = Math.hypot(visitor.x - x, visitor.z - z) < STILL_THERE_M;
+      if (tour.visitorThere && tour.guideThere && stayed) {
+        set({ tour: { ...tour, status: 'at-stop' }, navigationMode: 'guided' });
+      } else goToStop(tour.index);
     },
     endTour: () => {
-      if (!get().tour) return;
-      set({ tour: null, navigationMode: 'free' });
-      emitExperienceEvent({ type: 'TOUR_ENDED', completed: false });
+      if (get().tour) finishTour(false);
     },
   };
 });

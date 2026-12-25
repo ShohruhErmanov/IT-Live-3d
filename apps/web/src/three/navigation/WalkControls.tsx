@@ -3,8 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import type { PerspectiveCamera } from 'three';
 import { SCENE_REGISTRY, findWalkRoute, getScene, resolveWalk } from '@itla/scene-config';
 import { findObject, useExperienceStore } from '../../state/experience-store';
+import { doorways } from '../academy/door-motion';
+import { followingSpeed, guideLead } from '../guide/following';
+import { guide } from '../guide/guide';
+import { Passing } from '../guide/passing';
 import { directionTo } from '../interaction/pick';
 import { applyGravity } from './body';
+import { includeInView } from './guide-view';
 import { RouteFollower, nearestTurn } from './route-follower';
 import { visitor } from './visitor';
 import { onWalkInput, walkInput } from './walk-input';
@@ -18,6 +23,12 @@ const TURN_SPEED = 1.7;
 const WALK_SPEED = { exterior: 3, interior: 1.9 } as const;
 const GUIDED_SPEED = { exterior: 3.2, interior: 1.8 } as const;
 const RUN_FACTOR = 1.8;
+/** Two people do not stand in each other. */
+const PERSONAL_M = 0.42;
+/** Free floor beside the visitor that the guide needs to get past. */
+const PASSING_M = 0.65;
+/** Nobody waits this close to the middle of a doorway. */
+const DOORWAY_M = 1.2;
 /** Movements shorter than this are a click, not a drag. */
 const CLICK_PX = 6;
 
@@ -43,6 +54,25 @@ interface Props {
   active: boolean;
   /** Click or tap without dragging, in canvas pixels. */
   onClick: (x: number, y: number) => void;
+}
+
+interface Spot {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** The visitor may wait here: out of the guide's way, or with room for her on one side. */
+function canBePassed(at: Spot, yaw: number, sceneId: Parameters<typeof resolveWalk>[4]): boolean {
+  if (!guide.comesBy(at.x, at.z)) return true;
+  for (const door of doorways.values()) {
+    if (Math.hypot(door.x - at.x, door.z - at.z) < DOORWAY_M) return false;
+  }
+  return [-PASSING_M, PASSING_M].some((side) => {
+    const [x, z] = [at.x + Math.cos(yaw) * side, at.z - Math.sin(yaw) * side];
+    const floor = resolveWalk(SCENE_REGISTRY, at, x, z, sceneId);
+    return floor !== null && Math.hypot(floor.x - x, floor.z - z) < 0.1;
+  });
 }
 
 /** How far an opened object stands above the middle, as a share of the picture height. */
@@ -84,6 +114,9 @@ export function WalkControls({ active, onClick }: Props) {
     sceneId: travel.to.sceneId,
     route: null as RouteFollower | null,
     travelId: -1,
+    aside: new Passing(),
+    /** The visitor has turned the view at this stop; from now on it is theirs. */
+    looksAround: false,
   });
 
   useEffect(() => {
@@ -96,8 +129,12 @@ export function WalkControls({ active, onClick }: Props) {
     const [x, y, z] = travel.to.position;
     const route = travel.style === 'walk' ? findWalkRoute(SCENE_REGISTRY, b.position, { x, y, z }) : null;
     b.travelId = travel.id;
+    b.looksAround = false;
     b.route = route && new RouteFollower(route);
-    if (!b.route) {
+    b.aside.reset();
+    // Never through walls and never secretly: the visitor is told and may choose to be taken there at once.
+    if (!b.route && travel.style === 'walk') useExperienceStore.getState().reportNoWay();
+    else if (!b.route) {
       b.position = { x, y, z };
       b.eyeY = y;
       b.fallSpeed = 0;
@@ -169,6 +206,7 @@ export function WalkControls({ active, onClick }: Props) {
       const b = body.current;
       // While the visitor is led, looking around by hand is allowed only at the stops.
       if (b.route) return;
+      b.looksAround = true;
       if (b.slowTurn) {
         b.slowTurn = false;
         b.targetYaw = b.yaw;
@@ -245,6 +283,7 @@ export function WalkControls({ active, onClick }: Props) {
     const steering = Math.hypot(forward, side) > 0;
 
     // The visitor's own steps always win over a journey and over an open card.
+    if (steering || held.turnLeft || held.turnRight) b.looksAround = true;
     if (steering) {
       if (b.route) {
         b.route = null;
@@ -259,19 +298,63 @@ export function WalkControls({ active, onClick }: Props) {
     let toX = b.position.x;
     let toZ = b.position.z;
     let arrived = false;
+    // Paused, ended or given up from outside, e.g. by a button.
+    if (b.route && !store.travelling) {
+      b.route = null;
+      b.targetYaw = b.yaw;
+      b.targetPitch = b.pitch;
+    }
     if (b.route && active) {
-      const step = b.route.advance(GUIDED_SPEED[kind], dt);
+      const isLed = store.tour?.status === 'moving';
+      const toGuide = Math.hypot(guide.x - toX, guide.y - b.position.y, guide.z - toZ);
+      const share = isLed
+        ? followingSpeed({
+            distance: toGuide,
+            lead: guideLead(b.route.remaining, guide.remaining, guide.extra),
+            guideRemaining: guide.remaining,
+            canBePassed: canBePassed(b.position, b.yaw, b.sceneId),
+          })
+        : 1;
+      const step = b.route.advance(GUIDED_SPEED[kind] * share, dt);
       b.velocityX = dt > 0 ? (step.x - toX) / dt : 0;
       b.velocityZ = dt > 0 ? (step.z - toZ) / dt : 0;
-      toX = step.x;
-      toZ = step.z;
+      // Around her where she stands and explains; behind her while she walks.
+      b.aside.update(
+        {
+          here: step,
+          heading: step.yaw + Math.PI,
+          remaining: step.remaining,
+          speed: b.route.currentSpeed,
+          position: b.position,
+          sceneId: b.sceneId,
+          other: guide.present && guide.remaining === 0 && toGuide < 3 ? guide : null,
+        },
+        dt,
+      );
+      toX = step.x + b.aside.x;
+      toZ = step.z + b.aside.z;
       // Turns to the final view during the last steps.
       const ending = step.remaining < 1.2;
-      b.targetYaw = nearestTurn(ending ? travel.to.yaw : step.yaw, b.yaw);
-      b.targetPitch = ending ? travel.to.pitch : step.pitch;
+      const isWaiting = share < 0.1 && toGuide > 0.5;
+      const yaw = isWaiting
+        ? directionTo(b.position, [guide.x, 0, guide.z]).yaw
+        : ending
+          ? travel.to.yaw
+          : step.yaw;
+      b.targetYaw = nearestTurn(yaw, b.yaw);
+      b.targetPitch = isWaiting ? 0 : ending ? travel.to.pitch : step.pitch;
       b.slowTurn = true;
       arrived = step.remaining < 0.005;
     } else if (!b.route) {
+      if (store.tour?.status === 'at-stop' && !store.openObjectId && !b.looksAround) {
+        // Look where she points, then at her again.
+        const { yaw, pitch } = guide.showing
+          ? includeInView(travel.to, guide.showing, camera.aspect)
+          : travel.to;
+        b.targetYaw = nearestTurn(yaw, b.yaw);
+        b.targetPitch = pitch;
+        b.slowTurn = true;
+      }
       if (held.turnLeft !== held.turnRight) {
         b.targetYaw += (held.turnLeft - held.turnRight) * TURN_SPEED * dt;
         b.slowTurn = false;
@@ -286,6 +369,14 @@ export function WalkControls({ active, onClick }: Props) {
       if (Math.hypot(b.velocityX, b.velocityZ) < 0.01) b.velocityX = b.velocityZ = 0;
       toX += b.velocityX * dt;
       toZ += b.velocityZ * dt;
+    }
+
+    // Everybody else walks around her, and is moved aside when she comes past.
+    const apart = Math.hypot(toX - guide.x, toZ - guide.z);
+    if (guide.present && !b.route && apart < PERSONAL_M && Math.abs(guide.y - b.position.y) < 1) {
+      const [dx, dz] = apart > 0.01 ? [(toX - guide.x) / apart, (toZ - guide.z) / apart] : [1, 0];
+      toX = guide.x + dx * PERSONAL_M;
+      toZ = guide.z + dz * PERSONAL_M;
     }
 
     const moving = toX !== b.position.x || toZ !== b.position.z;
@@ -329,7 +420,9 @@ export function WalkControls({ active, onClick }: Props) {
     visitor.velocityZ = b.velocityZ;
 
     if (arrived) b.route = null;
-    if (!b.route && store.travelling && b.travelId === store.travel.id) store.arrive(b.travelId);
+    visitor.remaining = b.route?.remaining ?? (store.tour?.status === 'moving' ? 0 : null);
+    if (!b.route && store.travelling && !store.noWay && b.travelId === store.travel.id)
+      store.arrive(b.travelId);
 
     const settling =
       Math.abs(b.position.y - b.eyeY) > 0.001 ||

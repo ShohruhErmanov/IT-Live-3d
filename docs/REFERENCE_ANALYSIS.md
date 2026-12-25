@@ -1,5 +1,9 @@
 # Reference Analysis
 
+> **Phase 05:** this analysis covers the twenty photos of phase 02. Ten videos of 25 December 2026 corrected the layout of the upper floor
+> (hall, rooms 3 and 6 to 11, place of room 7 and of the co-working space); where the two differ, the
+> [room reference map](3D_RECONSTRUCTION/ROOM_REFERENCE_MAP.md) and the [uncertainties](3D_RECONSTRUCTION/UNCERTAINTIES.md) apply.
+
 Room-by-room reconstruction specification derived from the photos listed in [3D_REFERENCE_AUDIT](3D_REFERENCE_AUDIT.md).
 All numbers live in one file, `blender/scripts/itla_lib/plan.py`; the tables here explain them.
 

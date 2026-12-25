@@ -4,7 +4,20 @@ import { z } from 'zod';
  * Stable identifiers for 3D scenes: the places of the real academy that photos document. They are part of the public
  * contract between the AI action layer, the scene registry (`@itla/scene-config`) and the database (`Room.sceneId`). Renaming one is a breaking change.
  */
-export const SCENE_IDS = ['academy-exterior', 'staircase', 'hall', 'study-room', 'kitchen'] as const;
+export const SCENE_IDS = [
+  'academy-exterior',
+  'staircase',
+  'hall',
+  'study-room',
+  'kitchen',
+  'claude-room',
+  'apple-room',
+  'scratch-room',
+  'microsoft-room',
+  'google-room',
+  'meta-room',
+  'director-room',
+] as const;
 export const SceneIdSchema = z.enum(SCENE_IDS);
 export type SceneId = z.infer<typeof SceneIdSchema>;
 
@@ -19,9 +32,16 @@ export const ROOM_IDS = [
   'reception',
   'hr-room',
   'claude-room',
-  'scratch-room',
-  'room-7',
+  'apple-room',
   'study-room',
+  'scratch-room',
+  'microsoft-room',
+  /** Room of the director. The id is older than the video that shows the name on the door. */
+  'room-7',
+  'room-8',
+  'meta-room',
+  'google-room',
+  'openai-room',
   'kitchen',
 ] as const;
 export const RoomIdSchema = z.enum(ROOM_IDS);

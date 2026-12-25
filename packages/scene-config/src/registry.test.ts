@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROOM_IDS, SCENE_IDS } from '@itla/shared-types';
+import { ROOM_IDS, SCENE_IDS, type RoomId } from '@itla/shared-types';
 import { SCENE_REGISTRY, getScene } from './registry.js';
 import { ROOM_REGISTRY, getRoom } from './rooms.js';
 import { GUIDED_TOUR } from './tour.js';
@@ -56,19 +56,20 @@ describe('rooms and guided tour', () => {
     expect(validateRooms(SCENE_REGISTRY, ROOM_REGISTRY, GUIDED_TOUR)).toEqual([]);
   });
 
-  it('describes every documented room once', () => {
-    expect(ROOM_REGISTRY.map((room) => room.id)).toEqual([
-      'entrance',
-      'staircase',
-      'hall',
-      'reception',
-      'hr-room',
-      'claude-room',
-      'scratch-room',
-      'room-7',
-      'study-room',
-      'kitchen',
-    ]);
+  it('explains every room except the staircase exactly once', () => {
+    const rooms = ROOM_REGISTRY.map((room) => room.id).filter((id) => id !== 'staircase');
+    expect(GUIDED_TOUR.map((stop) => stop.roomId).sort()).toEqual(rooms.sort());
+  });
+
+  it('speaks in short pieces that can be interrupted', () => {
+    for (const { roomId, parts } of GUIDED_TOUR) {
+      for (const { text } of parts) {
+        for (const [locale, words] of Object.entries(text)) {
+          expect(words.split(/[.!?](?:\s|$)/).filter(Boolean).length, `${roomId} ${locale}`).toBeLessThan(3);
+          expect(words.length, `${roomId} ${locale}`).toBeLessThan(180);
+        }
+      }
+    }
   });
 
   it('every viewpoint that shows an unseen room has a room entry marked the same way', () => {
@@ -81,22 +82,24 @@ describe('rooms and guided tour', () => {
     for (const stop of GUIDED_TOUR) {
       const room = ROOM_REGISTRY.find((r) => r.id === stop.roomId)!;
       const scene = SCENE_REGISTRY.find((s) => s.id === room.sceneId)!;
-      const { position, yawDeg } = scene.entryPoints.find((e) => e.id === room.entryPointId)!;
+      const { position, yawDeg } = scene.entryPoints.find((e) => e.id === stop.entryPointId)!;
       const [dx, dz] = [stop.guideAt[0] - position[0], stop.guideAt[2] - position[2]];
       const distance = Math.hypot(dx, dz);
       const yaw = (yawDeg * Math.PI) / 180;
       const angle = Math.acos((-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / distance) * (180 / Math.PI);
-      expect(Math.abs(stop.guideAt[1] - position[1]), stop.id).toBeLessThan(0.05);
-      expect(distance, stop.id).toBeGreaterThan(1.1);
-      expect(distance, stop.id).toBeLessThan(2.8);
-      expect(angle, stop.id).toBeLessThan(40);
+      expect(Math.abs(stop.guideAt[1] - position[1]), stop.roomId).toBeLessThan(0.05);
+      expect(distance, stop.roomId).toBeGreaterThan(1.1);
+      expect(distance, stop.roomId).toBeLessThan(2.8);
+      expect(angle, stop.roomId).toBeLessThan(40);
     }
   });
 
   it('detects tour stops and objects without a real place', () => {
     const [stop] = GUIDED_TOUR;
-    const invented = [{ ...stop!, id: 'project-gallery', roomId: 'project-gallery' }];
-    expect(validateRooms(SCENE_REGISTRY, ROOM_REGISTRY, invented)).toHaveLength(1);
+    const invented = [{ ...stop!, roomId: 'project-gallery' as RoomId }];
+    expect(
+      validateRooms(SCENE_REGISTRY, ROOM_REGISTRY, invented).some((i) => i.message.includes('unknown room')),
+    ).toBe(true);
     const wrongObject = [
       { ...getRoom('kitchen'), interactionPoints: ['hall-door', 'counter', 'video-wall'] },
     ];

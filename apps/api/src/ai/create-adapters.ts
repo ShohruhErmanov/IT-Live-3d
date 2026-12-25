@@ -1,9 +1,10 @@
+import { Logger } from '@nestjs/common';
 import type { ProviderStatus } from '@itla/shared-types';
 import type { ApiEnv } from '../config/env';
 import type { AiAdapters } from './ai.types';
 import { AnthropicLlm } from './providers/anthropic';
 import { AZURE_VOICES, AzureSpeechToText, AzureTextToSpeech } from './providers/azure-speech';
-import { ElevenLabsSpeechToText, ElevenLabsTextToSpeech } from './providers/elevenlabs';
+import { ElevenLabsSpeechToText, ElevenLabsTextToSpeech, speaksUzbek } from './providers/elevenlabs';
 import { OpenAiLlm } from './providers/openai';
 import { VoyageEmbedding } from './providers/voyage';
 
@@ -52,6 +53,9 @@ export function createAdapters(env: ApiEnv): AiAdapters {
   const llm = ready('llm');
   const speechToText = ready('speech-to-text');
   const textToSpeech = ready('text-to-speech');
+  if (textToSpeech === 'elevenlabs' && env.AI_TTS_MODEL && !speaksUzbek(env.AI_TTS_MODEL)) {
+    new Logger('AiAdapters').warn(`The speech model ${env.AI_TTS_MODEL} is not listed for Uzbek`);
+  }
   const voices = { uz: env.AI_TTS_VOICE_UZ, ru: env.AI_TTS_VOICE_RU, en: env.AI_TTS_VOICE_EN };
 
   return {

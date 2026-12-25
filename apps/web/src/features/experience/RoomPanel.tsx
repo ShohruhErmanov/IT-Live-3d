@@ -2,8 +2,11 @@ import { useRef, useState } from 'react';
 import { ROOM_REGISTRY, getScene } from '@itla/scene-config';
 import { t } from '../../i18n/messages';
 import { useExperienceStore } from '../../state/experience-store';
+import { hasExplanation, roomTexts, useTourContent } from '../../state/tour-content';
+import { IconButton } from '../receptionist/controls';
+import { useReceptionistStore } from '../receptionist/receptionist-store';
 import { ControlsHelp } from './ControlsHelp';
-import { PANEL } from './controls';
+import { PANEL, PRIMARY } from './controls';
 import { LanguageSwitch } from './LanguageSwitch';
 import { objectLabel } from './object-label';
 
@@ -19,6 +22,10 @@ export function RoomPanel() {
   const sceneId = useExperienceStore((s) => s.sceneId);
   const goTo = useExperienceStore((s) => s.goTo);
   const activateObject = useExperienceStore((s) => s.activateObject);
+  const hasTour = useExperienceStore((s) => s.tour !== null && !s.tour.single);
+  const data = useTourContent((s) => s.data);
+  const { startTour, explainRoom } = useExperienceStore.getState();
+  const { startSound } = useReceptionistStore.getState();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
 
@@ -57,23 +64,45 @@ export function RoomPanel() {
       {open && (
         <div className="space-y-4 overflow-y-auto border-t border-white/10 p-2 pb-4">
           <nav aria-label={t(locale, 'rooms')}>
+            {!hasTour && (
+              <button
+                type="button"
+                className={`${PRIMARY} mt-1 w-full`}
+                onClick={choose(() => {
+                  startSound();
+                  startTour();
+                })}
+              >
+                {t(locale, 'startFullTour')}
+              </button>
+            )}
             <h2 className="px-3 py-2 text-sm font-semibold">{t(locale, 'rooms')}</h2>
             <ul>
               {ROOM_REGISTRY.map((room) => {
                 const here = room.sceneId === sceneId && room.interior === 'modelled';
                 return (
-                  <li key={room.id}>
+                  <li key={room.id} className="flex items-center">
                     <button
                       type="button"
                       aria-current={here ? 'location' : undefined}
                       onClick={choose(() => goTo({ sceneId: room.sceneId, entryPointId: room.entryPointId }))}
                       className={`${ROW} justify-between gap-2 aria-[current]:bg-surface-2`}
                     >
-                      {room.name[locale]}
+                      {roomTexts(room.id, data).name[locale]}
                       {here && (
                         <span className="text-xs text-on-surface-muted">{t(locale, 'youAreHere')}</span>
                       )}
                     </button>
+                    {hasExplanation(room.id) && (
+                      <IconButton
+                        label={`${t(locale, 'explainRoom')}: ${roomTexts(room.id, data).name[locale]}`}
+                        icon="chat"
+                        onClick={choose(() => {
+                          startSound();
+                          explainRoom(room.id);
+                        })}
+                      />
+                    )}
                   </li>
                 );
               })}

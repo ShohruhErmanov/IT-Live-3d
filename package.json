@@ -29,6 +29,7 @@
     "academy:character": "node scripts/optimize-character.mjs",
     "validate:character": "node scripts/validate-character.mjs",
     "validate:glb": "node scripts/validate-glb.mjs",
+    "voice:test": "pnpm build:packages && pnpm --filter @itla/api build && pnpm --filter @itla/api voice:test",
     "smoke:api": "node scripts/smoke-api.mjs",
     "check": "pnpm validate:structure && pnpm validate:env && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm validate:prisma && pnpm --filter @itla/api build && pnpm smoke:api"
   },

@@ -1,11 +1,11 @@
 # Virtual Salesperson — Character Pipeline
 
-**State (25 December 2026): the receptionist exists and stands in the academy.** She is a fictional woman of about 28 with black hair and
+**State (25 December 2026): the receptionist exists, stands in the academy and walks through it.** She is a fictional woman of about 28 with black hair and
 a dark blue suit. No photo of a real person was used. Sections 1 to 6 are the requirements; this part describes what was built.
 
 | What              | Where                                                                                                        |
 | ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| Build script      | `blender/scripts/build_receptionist.py`: body, clothes, rig, shape keys and all ten clips                    |
+| Build script      | `blender/scripts/build_receptionist.py`: body, clothes, rig, shape keys, ten state clips, turning and stairs |
 | Raw files         | `blender/exports/characters/receptionist_{desktop,mobile}.glb`                                               |
 | Files for the web | `blender/exports/web/{desktop,mobile}/receptionist.glb`, made by `scripts/optimize-character.mjs`            |
 | Contract          | `packages/scene-config/src/character.ts`                                                                     |
@@ -43,7 +43,8 @@ frequencies chooses between four shapes (open, wide, round, hiss). This looks li
 ### Known limits of the model
 
 - Hair and clothes move with the body only; there is no cloth or hair simulation. The figure is stylised, not photorealistic.
-- `walking` exists as a clip. During the tour she is already standing at each stop; she does not walk beside the visitor.
+- `walking`, `ACT_turning`, `ACT_climbing` and `ACT_descending` move on the spot; the web app moves the figure and plays them by the distance
+  covered ([PHASE_05_GUIDED_TOUR](PHASE_05_GUIDED_TOUR.md)). The arms do not touch the handrail.
 
 ## 1. Requirements
 

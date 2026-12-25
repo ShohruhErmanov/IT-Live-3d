@@ -6,6 +6,7 @@ Output (all modules share the academy coordinate system, so they line up without
   rooms/<zone>.glb       one module per zone, meshes joined per collection (one primitive per material); the second UV set
                          and the extra `itla_light_scale` belong to rooms/<zone>.lightmap.webp from bake_lightmaps.py
   academy/academy.glb    everything in one file, for previews and measuring
+  doors.json             glass door leaves of the hall: box, hinge and turn, read by optimize-web-assets.mjs and the app
   assets/<asset>.glb     single furniture pieces with their origin on the floor
 """
 import json
@@ -19,7 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 from itla_lib.web import LIGHT_UV, ZONES, add_light_uv, fingerprint, joined, select  # noqa: E402
 
-ANCHOR_MODULE = {"exterior": "exterior", "study-room": "study-room", "kitchen": "kitchen"}  # every other anchor stands in the hall
+ANCHOR_MODULE = {"exterior": "exterior", "study-room": "study-room", "kitchen": "kitchen", "claude-room": "rooms-south", "apple-room": "rooms-south", "scratch-room": "rooms-east",
+                 "microsoft-room": "rooms-east", "google-room": "rooms-north", "meta-room": "rooms-north", "director-room": "rooms-north"}  # every other anchor stands in the hall
 ASSETS = {
     "chair-cantilever-black": "GEO_Chair_01", "chair-plastic-red": "GEO_Chair_07", "chair-plastic-yellow": "GEO_Chair_24", "chair-plastic-black": "GEO_Chair_12",
     "table-white": "GEO_Table_West_1a", "laptop": "GEO_Laptop_A", "shelf-books": "GEO_Shelf_Books", "plant-entrance": "GEO_Plant_Entrance_1", "plant-hall": "GEO_Plant_Hall",
@@ -116,6 +118,9 @@ def main():
         bpy.context.scene.collection.objects.link(c)
         summary.append(export(os.path.join(out, "assets", name + ".glb"), [c]))
         bpy.data.objects.remove(c)
+    with open(os.path.join(out, "doors.json"), "w", encoding="utf8", newline="\n") as f:
+        json.dump(json.loads(bpy.context.scene["itla_doors"]), f, indent=2)
+        f.write("\n")
     with open(os.path.join(out, "academy-manifest.json"), "w", encoding="utf8", newline="\n") as f:
         json.dump(dict(units="metres", upAxis="Y (glTF)", coordinateNote="glTF (x, y, z) = Blender (x, z, -y); all rooms/* share one origin", modules=summary), f, indent=2)
         f.write("\n")

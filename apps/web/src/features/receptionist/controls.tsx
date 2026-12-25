@@ -8,6 +8,12 @@ const PATHS = {
   stop: 'M5.5 5.5h9v9h-9z',
   soundOn: 'M3 8v4h3l4 3.5v-11L6 8H3Zm10-.5a3.5 3.5 0 0 1 0 5m2-7.5a7 7 0 0 1 0 10',
   soundOff: 'M3 8v4h3l4 3.5v-11L6 8H3Zm10 0 4 4m0-4-4 4',
+  pause: 'M7 4.5v11M13 4.5v11',
+  play: 'm6.5 4 9 6-9 6z',
+  repeat: 'M4 10a6 6 0 1 0 2-4.5M4 3.5v3.5h3.5',
+  previous: 'M14.5 4.5 7 10l7.5 5.5zM5 4.5v11',
+  next: 'M5.5 4.5 13 10l-7.5 5.5zM15 4.5v11',
+  text: 'M4 5.5h12M4 10h12M4 14.5h7',
   chat: 'M3.5 4.5h13v9H9L5.5 16.5v-3h-2z',
 } as const;
 

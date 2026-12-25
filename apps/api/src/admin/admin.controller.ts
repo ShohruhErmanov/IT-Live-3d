@@ -23,12 +23,18 @@ import {
   ProviderKindSchema,
   QuestionUpdateSchema,
   ReceptionistSettingsSchema,
+  RoomIdSchema,
+  RoomInputSchema,
+  TourOrderSchema,
   type CourseInput,
   type KnowledgeInput,
   type NotificationCheck,
   type PageMeta,
   type ProviderStatus,
   type ReceptionistSettings,
+  type RoomId,
+  type RoomInput,
+  type TourOrder,
   type StaffProfile,
 } from '@itla/shared-types';
 import { z } from 'zod';
@@ -41,6 +47,7 @@ import { findGaps } from '../knowledge/readiness';
 import { LeadsService } from '../leads/leads.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../receptionist/settings.service';
+import { RoomsService } from '../tour/rooms.service';
 import { AuditService } from './audit.service';
 import { ErrorLogService } from './error-log.service';
 import { OverviewService } from './overview.service';
@@ -64,6 +71,7 @@ export class AdminController {
   constructor(
     private readonly views: OverviewService,
     private readonly settings: SettingsService,
+    private readonly rooms: RoomsService,
     private readonly courses: CoursesService,
     private readonly knowledge: KnowledgeService,
     private readonly leads: LeadsService,
@@ -140,6 +148,36 @@ export class AdminController {
   ) {
     const data = await this.settings.update(body);
     await this.audit.record(staff.id, 'settings.update', 'receptionist_settings', '1', body);
+    return { data };
+  }
+
+  // ---- Rooms and guided tour -------------------------------------------------------------------------------------------
+
+  @Get('rooms')
+  @Allow('editContent')
+  async listRooms() {
+    return { data: await this.rooms.list() };
+  }
+
+  /** Visitors see and hear a change at once, so it needs the right to publish. */
+  @Put('rooms/:id')
+  @Allow('publishContent')
+  async updateRoom(
+    @Param('id', new ZodPipe(RoomIdSchema)) id: RoomId,
+    @Body(new ZodPipe(RoomInputSchema)) body: RoomInput,
+    @Staff() staff: StaffProfile,
+  ) {
+    const data = await this.rooms.update(id, body);
+    const changed = Object.entries(body).flatMap(([field, value]) => (value === null ? [] : [field]));
+    await this.audit.record(staff.id, 'room.update', 'room', id, { changed });
+    return { data };
+  }
+
+  @Put('tour')
+  @Allow('publishContent')
+  async orderTour(@Body(new ZodPipe(TourOrderSchema)) body: TourOrder, @Staff() staff: StaffProfile) {
+    const data = await this.rooms.reorder(body);
+    await this.audit.record(staff.id, 'tour.order', 'tour', null, body);
     return { data };
   }
 

@@ -1,84 +1,46 @@
 import type { SceneId } from '@itla/shared-types';
-import type { Interaction, InteractiveObject, QualityBudget, SceneDefinition, WalkArea } from './schema.js';
+import { FILMED_ROOMS } from './filmed-rooms.js';
+import type { InteractiveObject, SceneDefinition } from './schema.js';
+import {
+  BELOW_SIGN,
+  F,
+  INTERIOR_BUDGET,
+  INTERIOR_CAMERA,
+  INTERIOR_LIGHTING,
+  RISER,
+  SIGN,
+  at,
+  entry,
+  floor,
+  object,
+  r,
+  roomFront,
+  through,
+  view,
+} from './scene-helpers.js';
 
 /**
  * Scene registry — single source of truth for places, walking space and budgets.
  *
- * The scenes are the places of the real academy that photos document (docs/ACADEMY_ARCHITECTURE_PLAN.md). They are parts
+ * The scenes are the places of the real academy that photos and videos document (docs/3D_RECONSTRUCTION). They are parts
  * of ONE building model with a shared origin; the visitor can walk from the street to the kitchen without a cut.
- * Every size is PROVISIONAL (`provisional: true`): estimated from photos, never measured on site.
+ * Every size is PROVISIONAL (`provisional: true`): estimated from pictures, never measured on site.
  *
- * Positions below are written in plan coordinates (x = east, y = north, as in blender/scripts/itla_lib/plan.py) so that
- * they can be compared with the Blender source; the helpers convert them to glTF space (x, height, -y).
- *
- * Coming up the stairs with the HR room behind you, the study / co-working room, the Scratch room and room 7 are on the
- * right, the kitchen and the Claude room on the left. The academy confirmed these sides on 23 December 2026.
+ * Coming up the stairs with the HR room behind you, the co-working room is on the right and the kitchen on the left. The
+ * academy confirmed these sides on 23 December 2026, the videos of 25 December show the same.
  */
 
-const ROUND = 1000;
-const r = (v: number) => Math.round(v * ROUND) / ROUND + 0;
-
-const RISER = 0.1652;
-/** Finished floor level of the academy (upper floor). */
-const F = r(RISER * 23);
-
-function floor(
-  id: string,
-  [x0, x1]: [number, number],
-  [y0, y1]: [number, number],
-  south: number,
-  north = south,
-): WalkArea {
-  return {
-    kind: 'floor',
-    id,
-    minX: x0,
-    maxX: x1,
-    minZ: r(-y1),
-    maxZ: r(-y0),
-    yAtMinZ: north,
-    yAtMaxZ: south,
-  };
-}
-
-function entry(
-  id: string,
-  [x, y]: [number, number],
-  height: number,
-  yawDeg: number,
-  pitchDeg = 0,
-): SceneDefinition['entryPoints'][number] {
-  return { id, position: [x, r(height), r(-y)], yawDeg, pitchDeg };
-}
-
-/** `height` is measured from the street level, like every height in the model. */
-function object(
-  id: string,
-  kind: InteractiveObject['kind'],
-  [x, y]: [number, number],
-  height: number,
-  description: string,
-  interaction?: Interaction,
-  markerOffsetM?: number,
-): InteractiveObject {
-  return {
-    id,
-    kind,
-    description,
-    position: [x, r(height), r(-y)],
-    ...(interaction && { interaction }),
-    ...(markerOffsetM !== undefined && { markerOffsetM }),
-  };
-}
-
-/** Height of the name signs on the glass doors. */
-const SIGN = F + 1.58;
-
-/** Marker position that leaves the sign readable. */
-const BELOW_SIGN = -0.17;
-
-const roomFront = (roomId: string): Interaction => ({ type: 'room', roomId, reachM: 2.6, fovDeg: 32 });
-const through = (exitId: string, reachM = 2.4): Interaction => ({ type: 'exit', exitId, reachM });
+/** Signed glass door that opens into a room of its own. */
+const door = (scene: SceneId, sign: [number, number]): InteractiveObject =>
+  object(
+    `${scene}-door`,
+    'door',
+    sign,
+    SIGN,
+    `Glass door to ${scene}.`,
+    through(`door-${scene}`),
+    BELOW_SIGN,
+  );
 
 /** Walking line of the staircase: 23 risers, two quarter turns to the right. */
 const STAIR_LINE: [x: number, y: number, risers: number][] = [
@@ -96,25 +58,6 @@ const STAIR_LINE: [x: number, y: number, risers: number][] = [
   [-0.48, -3.9, 22.5],
   [-0.48, -4.2, 23],
 ];
-
-const INTERIOR_BUDGET: { desktop: QualityBudget; mobile: QualityBudget } = {
-  desktop: { triangles: 500_000, drawCalls: 150, textureMemoryMB: 256, transferSizeMB: 25 },
-  mobile: { triangles: 150_000, drawCalls: 60, textureMemoryMB: 96, transferSizeMB: 10 },
-};
-
-const INTERIOR_CAMERA: SceneDefinition['camera'] = {
-  mode: 'first-person',
-  fovDeg: 60,
-  near: 0.05,
-  far: 200,
-  eyeHeightM: 1.6,
-};
-
-const INTERIOR_LIGHTING: SceneDefinition['lighting'] = {
-  strategy: 'baked-lightmap',
-  environmentMap: 'procedural/room',
-  shadows: 'baked-only',
-};
 
 export const SCENE_REGISTRY: readonly SceneDefinition[] = [
   {
@@ -231,7 +174,7 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
     title: { uz: 'Zinapoya', ru: 'Лестница', en: 'Staircase' },
     purpose: 'Way from the entrance up to the academy floor.',
     kind: 'interior',
-    modules: ['exterior', 'stairs', 'hall', 'back-rooms'],
+    modules: ['exterior', 'stairs', 'hall', 'back-rooms', 'kitchen', 'rooms-south', 'rooms-north'],
     requiredAssets: [],
     dimensions: { widthM: 4.5, depthM: 5.4, heightM: 7.2, provisional: true },
     entryPoints: [
@@ -270,25 +213,43 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
   {
     id: 'hall',
     title: { uz: 'Hall va koridorlar', ru: 'Холл и коридоры', en: 'Hall and corridors' },
-    purpose: 'Hub: glass fronts of every room, way to the study room and the kitchen.',
+    purpose: 'Hub: lobby, corridors and the glass fronts of every room.',
     kind: 'interior',
-    modules: ['hall', 'stairs', 'back-rooms', 'study-room', 'kitchen', 'exterior'],
+    modules: [
+      'hall',
+      'stairs',
+      'kitchen',
+      'rooms-south',
+      'rooms-east',
+      'rooms-north',
+      'study-room',
+      'back-rooms',
+      'exterior',
+    ],
     requiredAssets: ['character/salesperson'],
-    dimensions: { widthM: 19.7, depthM: 10.3, heightM: 3.45, provisional: true },
+    dimensions: { widthM: 18.4, depthM: 12.2, heightM: 3.45, provisional: true },
     entryPoints: [
-      entry('from-staircase', [1.3, -4.9], F, 3),
-      entry('reception-door', [0.35, -4.2], F, 170, -2),
-      entry('hr-room-door', [2, -4.2], F, 178, -2),
-      entry('claude-room-door', [-2.64, 1.13], F, -138, -2),
-      entry('scratch-room-door', [0.96, 1.1], F, -78, -2),
-      entry('room-7-door', [7.56, -2.24], F, -66, -2),
-      entry('from-study-room', [5.18, -2.2], F, 77),
-      entry('from-kitchen', [-6.74, 0.83], F, -90),
+      view('from-staircase', [2.1, -4.9], [2.12, 0]),
+      view('reception-door', [0.9, -4.2], [0.25, -5.94], -2),
+      view('hr-room-door', [2.1, -4.2], [2.1, -5.94], -2),
+      view('values-wall', [11.6, 1.7], [8.75, 2.7], -3),
+      view('room-8-door', [10.9, 3.2], [12.1, 6.39], 3),
+      view('openai-room-door', [4.6, -1.7], [3.98, -0.61], -2),
+      view('from-claude-room', [6.9, -1.4], [12, -1.1]),
+      view('from-apple-room', [8.2, -1.4], [11.6, 1.5]),
+      view('from-study-room', [11.75, -2.85], [11, 3]),
+      view('from-scratch-room', [11.6, 0.78], [9.5, 4]),
+      view('from-microsoft-room', [11.6, 2.05], [9.5, -1]),
+      view('from-meta-room', [11, 5.55], [10.8, 0]),
+      view('from-director-room', [16.4, 5.75], [12, 5.7]),
+      view('from-google-room', [5.2, -1.35], [10, -1.2]),
+      view('from-kitchen', [1.9, -1.4], [8, -1.3]),
     ],
     exits: [
       { id: 'stairs-down', toScene: 'staircase', toEntryPoint: 'from-hall' },
       { id: 'door-study-room', toScene: 'study-room', toEntryPoint: 'from-hall' },
       { id: 'door-kitchen', toScene: 'kitchen', toEntryPoint: 'from-hall' },
+      ...FILMED_ROOMS.map(({ id }) => ({ id: `door-${id}`, toScene: id, toEntryPoint: 'from-hall' })),
     ],
     viewpoints: [
       {
@@ -302,30 +263,24 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
         interior: 'unseen',
       },
       {
-        entryPointId: 'claude-room-door',
-        title: { uz: 'Claude xonasi (2)', ru: 'Комната Claude (2)', en: 'Claude room (2)' },
+        entryPointId: 'room-8-door',
+        title: { uz: '8-xona', ru: 'Комната 8', en: 'Room 8' },
         interior: 'unseen',
       },
       {
-        entryPointId: 'scratch-room-door',
-        title: { uz: 'Scratch xonasi (5)', ru: 'Комната Scratch (5)', en: 'Scratch room (5)' },
-        interior: 'unseen',
-      },
-      {
-        entryPointId: 'room-7-door',
-        title: { uz: '7-xona', ru: 'Комната 7', en: 'Room 7' },
+        entryPointId: 'openai-room-door',
+        title: { uz: 'OpenAI xonasi (11)', ru: 'Комната OpenAI (11)', en: 'OpenAI room (11)' },
         interior: 'unseen',
       },
     ],
     walkAreas: [
-      floor('landing', [-0.45, 2.5], [-5.45, -4.2], F),
-      floor('hall-south', [0.65, 2.5], [-5.45, -1.8], F),
-      // Narrower where the receptionist stands, so that nobody walks through her.
-      floor('hall-reception', [1, 2.5], [-1.8, -0.4], F),
-      floor('hall-north', [0.4, 2.5], [-0.4, 3.95], F),
-      floor('kitchen-corridor', [-7.09, 2.46], [0.45, 1.2], F),
-      floor('room-7-corridor', [2.06, 11.66], [-2.36, -2.04], F),
-      floor('study-room-passage', [4.98, 5.36], [-4.05, -2.04], F),
+      floor('landing', [-0.45, 2.6], [-5.3, -4.12], F),
+      floor('lobby', [1.72, 2.6], [-5.5, -1.05], F),
+      floor('main-corridor', [1.42, 12.15], [-1.78, -1], F),
+      floor('hall-floor', [9.55, 12.05], [-1.2, 5.95], F),
+      floor('narrow-corridor', [9.55, 19.2], [5.55, 5.98], F),
+      floor('passage', [11.4, 12.05], [-3.12, -1.2], F),
+      floor('passage-end', [11.72, 13.1], [-3.4, -2.95], F),
     ],
     camera: INTERIOR_CAMERA,
     lighting: INTERIOR_LIGHTING,
@@ -333,10 +288,10 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
       object(
         'salesperson-anchor',
         'character-anchor',
-        [0.55, -1.05],
+        [2.2, -1.08],
         F + 1.5,
-        'Place of the virtual receptionist: beside the way through the hall, in view of everybody who comes up the stairs. Provisional, the academy decides.',
-        { type: 'receptionist', reachM: 2.6, standAt: [1.1, F, 2.75] },
+        'Place of the virtual receptionist: at the end of the lobby, in view of everybody who comes up the stairs. Provisional, the academy decides.',
+        { type: 'receptionist', reachM: 2.6, standAt: at(2.15, -2.9) },
       ),
       object(
         'reception-door',
@@ -357,64 +312,88 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
         BELOW_SIGN,
       ),
       object(
-        'claude-room-door',
+        'room-8-door',
         'door',
-        [-1.69, -0.09],
-        SIGN,
-        'Door signed Claude, 2.',
-        roomFront('claude-room'),
+        [12.3, 6.39],
+        F + 1.9,
+        'Door with number 8, no name.',
+        roomFront('room-8', 3.6),
         BELOW_SIGN,
       ),
       object(
-        'scratch-room-door',
+        'openai-room-door',
         'door',
-        [2.95, 1.53],
+        [3.98, -0.61],
         SIGN,
-        'Door signed Scratch, 5.',
-        roomFront('scratch-room'),
+        'Door signed OpenAI, 11.',
+        roomFront('openai-room'),
         BELOW_SIGN,
       ),
-      object(
-        'room-7-door',
-        'door',
-        [8.71, -1.61],
-        F + 1.88,
-        'Door with number 7, no name.',
-        roomFront('room-7'),
-        BELOW_SIGN,
-      ),
+      door('claude-room', [6.93, -2.39]),
+      door('apple-room', [8.19, -2.39]),
+      door('scratch-room', [12.49, 0.78]),
+      door('microsoft-room', [12.49, 2.04]),
+      door('director-room', [16.43, 6.39]),
+      door('meta-room', [11.03, 6.39]),
+      door('google-room', [5.18, -0.61]),
+      door('kitchen', [1.12, -1.36]),
       object(
         'study-room-door',
         'door',
-        [5.83, -3.32],
+        [13.2, -3.22],
         F + 1.4,
-        'Open glass door.',
+        'Open glass door at the end of the glass passage.',
         through('door-study-room'),
       ),
       object(
-        'kitchen-door',
-        'door',
-        [-7.53, 0.93],
-        SIGN,
-        'Glass door signed Kitchen.',
-        through('door-kitchen'),
-        BELOW_SIGN,
+        'academy-values',
+        'info-point',
+        [8.73, 2.67],
+        F + 1.6,
+        'Seven posters with the values of the academy, two banners above.',
+        {
+          type: 'inspect',
+          title: { uz: 'Akademiya qadriyatlari', ru: 'Ценности академии', en: 'Values of the academy' },
+          text: {
+            uz: "Moslashuvchanlik, mas'uliyatlilik, jamoaviylik, adolatlilik, tartiblilik, mijoz e'tibor markazida, yangiliklarga ochiqlik.",
+            ru: 'Гибкость, ответственность, командность, справедливость, порядок, клиент в центре внимания, открытость новому.',
+            en: 'Flexibility, responsibility, teamwork, fairness, order, the customer in the centre, openness to new things.',
+          },
+          reachM: 3.4,
+          fovDeg: 50,
+          standAt: at(11.2, 2.4),
+        },
       ),
+      object('water-cooler', 'info-point', [8.94, -0.4], F + 0.95, 'Black water cooler beside the benches.', {
+        type: 'inspect',
+        title: { uz: 'Suv apparati', ru: 'Кулер', en: 'Water cooler' },
+        text: {
+          uz: 'Skameykalar yonida ichimlik suvi apparati turibdi.',
+          ru: 'Рядом со скамьями стоит кулер с питьевой водой.',
+          en: 'A cooler with drinking water stands next to the benches.',
+        },
+        reachM: 2.6,
+        fovDeg: 40,
+        standAt: at(10.2, -0.6),
+      }),
     ],
-    loading: { strategy: 'on-enter', prefetch: ['study-room', 'kitchen'] },
+    loading: {
+      strategy: 'on-enter',
+      prefetch: ['study-room', 'kitchen', ...FILMED_ROOMS.map(({ id }) => id)],
+    },
     budgets: INTERIOR_BUDGET,
   },
   {
     id: 'study-room',
     title: { uz: "O'quv xonasi", ru: 'Учебная комната', en: 'Study room' },
-    purpose: 'Furnished room with two long tables, the only teaching space with interior photos.',
+    purpose: 'Co-working space with long tables behind the glass passage.',
     kind: 'interior',
-    modules: ['study-room', 'hall', 'back-rooms', 'exterior'],
+    modules: ['study-room', 'hall', 'rooms-south', 'rooms-east', 'back-rooms', 'exterior'],
     requiredAssets: ['character/salesperson'],
     dimensions: { widthM: 6.4, depthM: 6, heightM: 3.45, provisional: true },
     entryPoints: [
-      entry('from-hall', [6.41, -3.3], F, -132, -8),
-      entry('window-side', [6.41, -7.6], F, -48, -8),
+      view('from-hall', [13.62, -3.45], [16.6, -4.75], -8),
+      view('window-side', [13.9, -7.7], [16.6, -5.2], -8),
     ],
     exits: [{ id: 'door-hall', toScene: 'hall', toEntryPoint: 'from-study-room' }],
     viewpoints: [
@@ -430,10 +409,11 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
       },
     ],
     walkAreas: [
-      floor('study-room-door', [4.98, 6.56], [-3.45, -3.15], F),
-      floor('west-aisle', [6.21, 6.78], [-7.75, -3.1], F),
-      floor('door-side', [6.21, 7.25], [-3.42, -3.15], F),
-      floor('window-side', [6.36, 7.35], [-8.24, -7.62], F),
+      floor('study-room-door', [12.9, 14.35], [-3.38, -2.95], F),
+      floor('door-side', [13.45, 14.85], [-3.28, -2.95], F),
+      floor('west-aisle', [13.45, 13.78], [-7.6, -3], F),
+      floor('aisle-end', [13.45, 14.75], [-7.6, -7.05], F),
+      floor('window-side', [13.75, 15.2], [-8.12, -7.58], F),
     ],
     camera: INTERIOR_CAMERA,
     lighting: INTERIOR_LIGHTING,
@@ -441,12 +421,12 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
       object(
         'hall-door',
         'door',
-        [5.83, -3.32],
+        [13.2, -3.22],
         F + 1.4,
         'Open glass door, from inside.',
         through('door-hall'),
       ),
-      object('laptop', 'info-point', [8.11, -4.85], F + 0.86, 'Open laptop on the table by the aisle.', {
+      object('laptop', 'info-point', [15.48, -4.75], F + 0.86, 'Open laptop on the table by the aisle.', {
         type: 'inspect',
         title: { uz: 'Ish joyi', ru: 'Рабочее место', en: 'Workplace' },
         text: {
@@ -456,9 +436,9 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
         },
         reachM: 2.4,
         fovDeg: 28,
-        standAt: [6.7, F, 4.85],
+        standAt: at(13.76, -4.75),
       }),
-      object('bookshelf', 'info-point', [6.03, -8.49], F + 1.15, 'Shelf with books and flower pots.', {
+      object('bookshelf', 'info-point', [13.4, -8.39], F + 1.15, 'Shelf with books and flower pots.', {
         type: 'inspect',
         title: { uz: 'Kitob javoni', ru: 'Книжная полка', en: 'Bookshelf' },
         text: {
@@ -468,12 +448,12 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
         },
         reachM: 2.6,
         fovDeg: 38,
-        standAt: [6.78, F, 7.6],
+        standAt: at(14.6, -7.6),
       }),
       object(
         'street-window',
         'info-point',
-        [6.45, -8.78],
+        [13.82, -8.68],
         F + 1.5,
         'Full-height glazing towards the street.',
         {
@@ -486,7 +466,7 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
           },
           reachM: 2.6,
           fovDeg: 50,
-          standAt: [6.7, F, 7.5],
+          standAt: at(14, -7.4),
         },
       ),
     ],
@@ -498,21 +478,23 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
     title: { uz: 'Oshxona', ru: 'Кухня', en: 'Kitchen' },
     purpose: 'Small kitchen at the end of the corridor.',
     kind: 'interior',
-    modules: ['kitchen', 'hall', 'back-rooms', 'stairs'],
+    modules: ['kitchen', 'hall', 'back-rooms', 'stairs', 'rooms-north', 'rooms-south'],
     requiredAssets: [],
     dimensions: { widthM: 4.7, depthM: 1.6, heightM: 3.45, provisional: true },
-    entryPoints: [entry('from-hall', [-7.64, 0.95], F, 90, -9)],
+    entryPoints: [view('from-hall', [0.78, -1.85], [-2, -1.6], -9)],
     exits: [{ id: 'door-hall', toScene: 'hall', toEntryPoint: 'from-kitchen' }],
     viewpoints: [],
     walkAreas: [
-      floor('kitchen-door', [-8.09, -6.94], [0.83, 1.13], F),
-      floor('kitchen-aisle', [-9.74, -7.94], [0.71, 1.15], F),
+      floor('kitchen-door', [0.6, 1.8], [-1.55, -1.18], F),
+      floor('kitchen-corner', [0.62, 0.92], [-1.95, -1.15], F),
+      floor('kitchen-side', [-1.1, 0.95], [-1.44, -1.15], F),
+      floor('kitchen-aisle', [-2.5, -0.9], [-1.44, -1.27], F),
     ],
     camera: INTERIOR_CAMERA,
     lighting: INTERIOR_LIGHTING,
     interactiveObjects: [
-      object('hall-door', 'door', [-7.55, 0.93], F + 1.4, 'Glass door, from inside.', through('door-hall')),
-      object('counter', 'info-point', [-9.4, 0.12], F + 0.85, 'Narrow counter with four chairs.', {
+      object('hall-door', 'door', [1.11, -1.36], F + 1.4, 'Glass door, from inside.', through('door-hall')),
+      object('counter', 'info-point', [-0.75, -2.1], F + 0.85, 'Narrow counter with four chairs.', {
         type: 'inspect',
         title: { uz: 'Oshxona stoli', ru: 'Барная стойка', en: 'Kitchen counter' },
         text: {
@@ -522,12 +504,13 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
         },
         reachM: 2.4,
         fovDeg: 45,
-        standAt: [-8.3, F, -0.9],
+        standAt: at(0.3, -1.3),
       }),
     ],
     loading: { strategy: 'on-enter', prefetch: ['hall'] },
     budgets: INTERIOR_BUDGET,
   },
+  ...FILMED_ROOMS,
 ];
 
 export function getScene(id: SceneId): SceneDefinition {

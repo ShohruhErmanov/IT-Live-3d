@@ -6,6 +6,12 @@ import { Notice } from './controls';
 import { useReceptionistStore, type Entry } from './receptionist-store';
 import { TurnActions } from './TurnActions';
 
+const FAILURE = {
+  NETWORK: 'notSent',
+  RATE_LIMITED: 'tooMany',
+  CONFLICT: 'stillAnswering',
+} as const satisfies Record<NonNullable<Entry['failed']>, MessageKey>;
+
 const FIRST_QUESTIONS: MessageKey[] = ['ask1', 'ask2', 'ask3', 'ask4', 'ask5', 'ask6'];
 
 function Answer({ entry }: { entry: Entry }) {
@@ -49,7 +55,7 @@ function Question({ entry }: { entry: Entry }) {
           role="alert"
           className="flex flex-wrap items-center justify-end gap-2 text-sm text-on-surface-muted"
         >
-          {t(locale, entry.failed === 'RATE_LIMITED' ? 'tooMany' : 'notSent')}
+          {t(locale, FAILURE[entry.failed])}
           <button type="button" className={SECONDARY} onClick={() => retry(entry.id)}>
             {t(locale, 'retry')}
           </button>

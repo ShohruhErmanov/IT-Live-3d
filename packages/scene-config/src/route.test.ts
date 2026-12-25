@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCENE_REGISTRY } from './registry.js';
 import { ROOM_REGISTRY } from './rooms.js';
-import { findWalkRoute } from './route.js';
+import { CORNER_SLACK_M, findWalkRoute, roundCorners } from './route.js';
 import { GUIDED_TOUR } from './tour.js';
 import { resolveWalk, type WalkPosition } from './walk.js';
 
@@ -13,6 +13,12 @@ const places = SCENE_REGISTRY.flatMap((scene) =>
   })),
 );
 const place = (name: string) => places.find((p) => p.name === name)!;
+const vector = ([x, y, z]: readonly [number, number, number]) => ({ x, y, z });
+const stops = GUIDED_TOUR.map(({ roomId, entryPointId, guideAt }) => {
+  const { sceneId } = ROOM_REGISTRY.find((r) => r.id === roomId)!;
+  return { id: roomId, visitor: place(`${sceneId}#${entryPointId}`).point, guide: vector(guideAt) };
+});
+const HOME = place('hall#from-staircase').point;
 const length = (route: WalkPosition[]) =>
   route.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - route[i]!.x, p.z - route[i]!.z), 0);
 
@@ -39,8 +45,9 @@ function walk(start: (typeof places)[number], route: WalkPosition[]) {
 }
 
 describe('walking routes', () => {
-  it('connect every pair of places without leaving the walking space', () => {
-    for (const from of places) {
+  it.each(places.map((from) => [from.name, from] as const))(
+    'connect %s with every other place without leaving the walking space',
+    (_, from) => {
       for (const to of places) {
         if (from === to) continue;
         const route = findWalkRoute(SCENE_REGISTRY, from.point, to.point);
@@ -51,12 +58,12 @@ describe('walking routes', () => {
         expect(Math.hypot(end.position.x - to.point.x, end.position.z - to.point.z), name).toBeLessThan(0.03);
         expect(Math.abs(end.position.y - to.point.y), name).toBeLessThan(0.15);
       }
-    }
-  });
+    },
+  );
 
   it('go straight where nothing is in the way', () => {
     const from = place('hall#from-staircase');
-    const to = place('hall#scratch-room-door');
+    const to = place('hall#from-kitchen');
     const direct = Math.hypot(from.point.x - to.point.x, from.point.z - to.point.z);
     expect(length(findWalkRoute(SCENE_REGISTRY, from.point, to.point)!)).toBeLessThan(direct * 1.05);
   });
@@ -77,12 +84,52 @@ describe('walking routes', () => {
   });
 
   it('tour stops are visited in walking order without long detours', () => {
-    const stops = GUIDED_TOUR.map((stop) => {
-      const room = ROOM_REGISTRY.find((r) => r.id === stop.roomId)!;
-      return place(`${room.sceneId}#${room.entryPointId}`).point;
-    });
     for (let i = 1; i < stops.length; i++) {
-      expect(length(findWalkRoute(SCENE_REGISTRY, stops[i - 1]!, stops[i]!)!)).toBeLessThan(25);
+      for (const who of ['visitor', 'guide'] as const) {
+        const route = findWalkRoute(SCENE_REGISTRY, stops[i - 1]![who], stops[i]![who]);
+        expect(route, `${who} to ${stops[i]!.id}`).not.toBeNull();
+        expect(length(route!), `${who} to ${stops[i]!.id}`).toBeLessThan(26);
+      }
     }
+  });
+
+  it('curves instead of corners stay on the floor and are hardly longer', () => {
+    for (let i = 1; i < stops.length; i++) {
+      const route = findWalkRoute(SCENE_REGISTRY, stops[i - 1]!.guide, stops[i]!.guide)!;
+      const curved = roundCorners(SCENE_REGISTRY, route);
+      expect(length(curved), stops[i]!.id).toBeLessThanOrEqual(length(route) + 1e-6);
+      expect(curved[0]).toEqual(route[0]);
+      expect(curved.at(-1)).toEqual(route.at(-1));
+      for (const p of curved) {
+        const floor = resolveWalk(SCENE_REGISTRY, p, p.x, p.z, 'hall')!;
+        expect(Math.hypot(floor.x - p.x, floor.z - p.z), stops[i]!.id).toBeLessThan(CORNER_SLACK_M + 0.01);
+      }
+    }
+  });
+
+  /** Closest that a route comes to somebody who stands on the same storey. */
+  const clearance = (route: WalkPosition[], to: WalkPosition) =>
+    Math.min(
+      ...route.slice(1).flatMap((b, k) => {
+        const a = route[k]!;
+        return Array.from({ length: 41 }, (_, t) => {
+          const at = (axis: 'x' | 'y' | 'z') => a[axis] + ((b[axis] - a[axis]) * t) / 40 - to[axis];
+          return Math.abs(at('y')) < 1 ? Math.hypot(at('x'), at('z')) : Infinity;
+        });
+      }),
+    );
+
+  it('the guide can leave every stop without walking through the visitor', () => {
+    stops.forEach(({ id, guide, visitor }, i) => {
+      const route = findWalkRoute(SCENE_REGISTRY, guide, stops[i + 1]?.guide ?? HOME)!;
+      expect(clearance(route, visitor), id).toBeGreaterThan(0.35);
+    });
+  });
+
+  it('the visitor arrives at every stop without walking through the guide', () => {
+    stops.slice(1).forEach(({ id, guide, visitor }, i) => {
+      const route = findWalkRoute(SCENE_REGISTRY, stops[i]!.visitor, visitor)!;
+      expect(clearance(route, guide), id).toBeGreaterThan(0.7);
+    });
   });
 });

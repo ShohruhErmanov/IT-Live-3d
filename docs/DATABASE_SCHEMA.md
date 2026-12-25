@@ -174,7 +174,7 @@ erDiagram
 | courses             | slug                             | (status, sortOrder)               | —                                      |
 | course_modules      | (courseId, position)             | —                                 | cascade from course                    |
 | course_instructors  | PK (courseId, instructorId)      | —                                 | cascade both sides                     |
-| rooms               | sceneId                          | —                                 | course → set null                      |
+| rooms               | roomKey                          | —                                 | course → set null                      |
 | room_assets         | storageKey; (key, tier, version) | (key, tier, isActive)             | room → set null                        |
 | lessons             | —                                | (courseId, status)                | course cascade; room set null          |
 | knowledge_documents | (topic, locale, version)         | (status, locale)                  | approver set null                      |

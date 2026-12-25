@@ -20,7 +20,6 @@ import {
   type SendMessageRequest,
   type VisitorNeeds,
 } from '@itla/shared-types';
-import { GUIDED_TOUR } from '@itla/scene-config';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AI_ADAPTERS, ProviderError, type AiAdapters } from '../ai/ai.types';
@@ -30,6 +29,7 @@ import { Database, daysFromNow } from '../database/database.service';
 import type { Conversation } from '../generated/prisma/client';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { SettingsService } from '../receptionist/settings.service';
+import { RoomsService } from '../tour/rooms.service';
 import { AiResponder } from './ai-responder';
 import type { Draft, TurnInput } from './draft';
 import { respondGuided } from './guided-responder';
@@ -55,6 +55,7 @@ export class ConversationsService {
     private readonly courses: CoursesService,
     private readonly knowledge: KnowledgeService,
     private readonly settings: SettingsService,
+    private readonly rooms: RoomsService,
     private readonly aiResponder: AiResponder,
     @Inject(AI_ADAPTERS) private readonly ai: AiAdapters,
     @Inject(ENV) private readonly env: ApiEnv,
@@ -63,7 +64,7 @@ export class ConversationsService {
   async start(visitorId: string, requested: Locale): Promise<ConversationStarted> {
     const settings = await this.settings.get();
     if (!settings.enabled) throw new ForbiddenException('The receptionist is switched off');
-    const locale = settings.locales.includes(requested) ? requested : settings.locales[0]!;
+    const locale = settings.locales.includes(requested) ? requested : settings.defaultLocale;
     const conversation = await this.db.conversation.create({
       data: { visitorId, locale, expiresAt: daysFromNow(this.env.RETENTION_CONVERSATION_DAYS) },
     });
@@ -101,34 +102,6 @@ export class ConversationsService {
     return conversation;
   }
 
-  /**
-   * What the receptionist says at a stop of the tour: a reviewed text, never a generated one. It becomes part of the
-   * conversation, so it can be read aloud and the visitor can ask about it.
-   */
-  async explainTourStop(id: string, visitorId: string, stopId: string): Promise<AssistantTurn> {
-    const conversation = await this.find(id, visitorId);
-    const stop = GUIDED_TOUR.find((candidate) => candidate.id === stopId);
-    if (!stop) throw new NotFoundException('Unknown tour stop');
-    const settings = await this.settings.get();
-    if (!settings.enabled) throw new ForbiddenException('The receptionist is switched off');
-    if (this.busy.has(id)) throw new ConflictException('The previous message is still being answered');
-    const locale = conversation.locale as Locale;
-    const { needs, asked } = ContextSchema.catch({ needs: {} }).parse(conversation.context ?? {});
-    const draft: Draft = {
-      answer: stop.text[locale],
-      grounding: 'conversational',
-      sources: [],
-      actions: [],
-      suggestions: [],
-      needs,
-      ...(asked && { asked }),
-      gesture: 'pointing',
-    };
-    const turn = composeTurn(id, draft, locale, await this.settings.mode(settings));
-    await this.saveAnswer(turn, draft, null, 0);
-    return turn;
-  }
-
   async answer(
     id: string,
     visitorId: string,
@@ -149,7 +122,8 @@ export class ConversationsService {
       await this.db.message.create({ data: { conversationId: id, role: 'VISITOR', text } });
 
       onStatus({ type: 'status', status: 'searching' });
-      const [courses, knowledge] = await Promise.all([
+      const [rooms, courses, knowledge] = await Promise.all([
+        this.rooms.texts(),
         this.courses.published(),
         this.knowledge.search(text, locale),
       ]);
@@ -159,6 +133,7 @@ export class ConversationsService {
         locale,
         history,
         needs,
+        rooms,
         courses: courses.map((course) => ({
           course: toPublicCourse(course, locale),
           revision: course.revision,

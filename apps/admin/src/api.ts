@@ -1,7 +1,18 @@
-import { ApiErrorResponseSchema, type ApiErrorCode, type PageMeta } from '@itla/shared-types';
+import {
+  ApiErrorResponseSchema,
+  type ApiErrorCode,
+  type Locale,
+  type PageMeta,
+  type RoomId,
+} from '@itla/shared-types';
 
 const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
-const BASE = `${(configured || '/api/v1').replace(/\/$/, '')}/admin`;
+const API = (configured || '/api/v1').replace(/\/$/, '');
+const BASE = `${API}/admin`;
+
+/** Sound of one part, as visitors hear it. The text is in the address only so that a changed one is loaded again. */
+export const tourSpeechUrl = (roomId: RoomId, part: number, locale: Locale, text: string) =>
+  `${API}/tour/${roomId}/speech/${part}?${new URLSearchParams({ locale, v: `${text.length}-${text.slice(0, 24)}` })}`;
 const TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {

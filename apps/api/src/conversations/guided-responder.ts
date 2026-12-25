@@ -1,4 +1,3 @@
-import { getRoom, ROOM_REGISTRY } from '@itla/scene-config';
 import { ASSISTANT_LIMITS, type AssistantAction, type Locale, type VisitorNeeds } from '@itla/shared-types';
 import { ANSWER_SCORE, type KnowledgeHit } from '../knowledge/knowledge.service';
 import { courseSource, documentSource, type CourseEntry, type Draft, type TurnInput } from './draft';
@@ -67,14 +66,23 @@ export function respondGuided(input: TurnInput): Draft {
     case 'tour':
       return reply(say.tour, { actions: [{ type: 'START_TOUR' }] });
     case 'room': {
-      const room = getRoom(findRoom(text)!);
+      const id = findRoom(text);
+      const room = input.rooms.find((r) => r.id === id)!;
       return reply(`${room.description[locale]} ${say.room}`, {
         actions: [{ type: 'NAVIGATE_TO_ROOM', roomId: room.id }],
         suggestions: [suggest.tour, suggest.courses],
       });
     }
+    case 'this-room': {
+      const room = input.rooms.find((r) => r.id === input.roomId);
+      return room
+        ? reply(`${room.name[locale]}. ${room.description[locale]} ${say.moreAboutRoom}`, {
+            suggestions: [suggest.tour, suggest.courses],
+          })
+        : unknown();
+    }
     case 'unknown-room':
-      return reply(say.noSuchRoom(ROOM_REGISTRY.map((r) => r.name[locale]).join('; ')), {
+      return reply(say.noSuchRoom(input.rooms.map((r) => r.name[locale]).join('; ')), {
         actions: [{ type: 'START_TOUR' }],
         suggestions: [suggest.courses],
       });
@@ -142,6 +150,7 @@ const OTHER_WISH: readonly (Intent | null)[] = [
   'back-to-reception',
   'tour',
   'room',
+  'this-room',
   'unknown-room',
   'booking',
   'certificate',

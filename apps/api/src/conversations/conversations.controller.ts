@@ -1,13 +1,10 @@
 import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Patch, Post, Req, Res } from '@nestjs/common';
 import {
-  ExplainTourStopRequestSchema,
   SendMessageRequestSchema,
   StartConversationRequestSchema,
   UpdateConversationRequestSchema,
-  type AssistantTurn,
   type ConversationEvent,
   type ConversationStarted,
-  type ExplainTourStopRequest,
   type Locale,
   type SendMessageRequest,
 } from '@itla/shared-types';
@@ -48,19 +45,6 @@ export class ConversationsController {
     @Req() request: Request,
   ): Promise<void> {
     await this.conversations.setLocale(id, await this.visitors.identify(request), body.locale);
-  }
-
-  @Post(':id/tour-stops')
-  @HttpCode(200)
-  async tourStop(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodPipe(ExplainTourStopRequestSchema)) { stopId }: ExplainTourStopRequest,
-    @Req() request: Request,
-  ): Promise<{ data: AssistantTurn }> {
-    this.limiter.take('messageIp', request.ip ?? '');
-    const visitorId = await this.visitors.identify(request);
-    this.limiter.take('message', visitorId);
-    return { data: await this.conversations.explainTourStop(id, visitorId, stopId) };
   }
 
   /**

@@ -80,7 +80,16 @@ function startDatabase() {
   console.log('Baza yoqilmoqda...');
   const compose = ['compose', '-f', 'infrastructure/docker/docker-compose.yml', '--env-file', '.env'];
   const up = docker([...compose, 'up', '-d', '--wait'], { timeout: 180_000 });
-  return up.status === 0 ? null : `Baza yoqilmadi. ${(up.stderr ?? '').trim()}`;
+  if (up.status !== 0) return `Baza yoqilmadi. ${(up.stderr ?? '').trim()}`;
+  // Only changes that this database does not have yet; the data stays.
+  const migrated = spawnSync('pnpm --filter @itla/api db:migrate', {
+    cwd: root,
+    encoding: 'utf8',
+    shell: true,
+  });
+  return migrated.status === 0
+    ? null
+    : `Baza yangilanmadi. ${(migrated.stderr || migrated.stdout || '').trim()}`;
 }
 
 const running = new Map();

@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useExperienceStore } from '../../state/experience-store';
+import { useNarrator } from '../tour/narrator';
 
-/** E: next tour stop, close the open card, or use the object in front. Esc: close the card. */
+/** E: main button of the tour, close the open card, or use the object in front. Esc: close the card. */
 export function useExperienceKeys(active: boolean): void {
   useEffect(() => {
     if (!active) return;
@@ -17,8 +18,13 @@ export function useExperienceKeys(active: boolean): void {
       if (event.code === 'Escape') store.closeObject();
       if (event.code !== 'KeyE' || store.travelling) return;
       if (store.openObjectId) store.closeObject();
-      else if (store.tour?.status === 'at-stop') store.nextStop();
-      else if (store.nearbyObjectId) store.activateObject(store.nearbyObjectId);
+      else if (store.tour?.status === 'at-stop') {
+        const { status, skip } = useNarrator.getState();
+        // The same as the main button: first the explanation is skipped, then the tour goes on.
+        if (status === 'loading' || status === 'playing') skip();
+        else if (store.tour.single) store.endTour();
+        else store.nextStop();
+      } else if (store.nearbyObjectId) store.activateObject(store.nearbyObjectId);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

@@ -25,6 +25,9 @@ import { NotificationsService } from './notifications/notifications.service';
 import { NOTIFIER, type Notifier } from './notifications/notifier';
 import { ReceptionistController } from './receptionist/receptionist.controller';
 import { SettingsService } from './receptionist/settings.service';
+import { RoomsService } from './tour/rooms.service';
+import { TourSpeechService } from './tour/tour-speech.service';
+import { TourController } from './tour/tour.controller';
 import { VisitorsService } from './visitors/visitors.service';
 import { VoiceController } from './voice/voice.controller';
 import { VoiceService } from './voice/voice.service';
@@ -41,6 +44,7 @@ export class AppModule {
         CoursesController,
         ConversationsController,
         VoiceController,
+        TourController,
         LeadsController,
         AuthController,
         AdminController,
@@ -60,6 +64,8 @@ export class AppModule {
         ConversationsService,
         VisitorsService,
         VoiceService,
+        RoomsService,
+        TourSpeechService,
         LeadsService,
         NotificationsService,
         AuthService,

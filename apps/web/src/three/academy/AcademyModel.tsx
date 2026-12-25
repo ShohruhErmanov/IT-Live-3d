@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { AcademyModule } from '@itla/scene-config';
 import { useAssetStore, type LoadedModule } from '../assets/asset-store';
-import { swingDoors } from './door-motion';
+import { forgetDoors, swingDoors } from './door-motion';
 
 function ModuleMesh({ module, visible }: { module: LoadedModule; visible: boolean }) {
   const gl = useThree((s) => s.gl);
@@ -19,8 +19,10 @@ function ModuleMesh({ module, visible }: { module: LoadedModule; visible: boolea
   }, [camera, gl, invalidate, module, scene]);
 
   useFrame((state, frameTime) => {
-    if (visible && swingDoors(module.doors, Math.min(frameTime, 0.05))) state.invalidate();
+    if (!visible) forgetDoors(module.doors);
+    else if (swingDoors(module.doors, Math.min(frameTime, 0.05))) state.invalidate();
   });
+  useEffect(() => () => forgetDoors(module.doors), [module]);
 
   return <primitive object={module.model} visible={visible} />;
 }

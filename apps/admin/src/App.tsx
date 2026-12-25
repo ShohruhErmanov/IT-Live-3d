@@ -12,6 +12,7 @@ import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { QuestionsPage } from './pages/QuestionsPage';
 import { ReadinessPage } from './pages/ReadinessPage';
+import { RoomsPage } from './pages/RoomsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ErrorNote, SECONDARY } from './ui';
 
@@ -21,6 +22,7 @@ const PAGES = {
   leads: { text: "So'rovlar", permission: 'manageLeads' },
   questions: { text: 'Javobsiz savollar', permission: 'editContent' },
   conversations: { text: 'Suhbatlar', permission: 'viewConversations' },
+  rooms: { text: 'Xonalar va sayohat', permission: 'editContent' },
   courses: { text: 'Kurslar', permission: 'editContent' },
   knowledge: { text: 'Bilimlar bazasi', permission: 'editContent' },
   readiness: { text: "Yetishmayotgan ma'lumotlar", permission: 'editContent' },
@@ -101,6 +103,7 @@ function Dashboard({ staff, onLogout }: { staff: StaffProfile; onLogout: () => v
         {page === 'settings' && <SettingsPage />}
         {page === 'connections' && <ConnectionsPage />}
         {page === 'errors' && <ErrorsPage />}
+        {page === 'rooms' && <RoomsPage staff={staff} />}
         {page === 'courses' && <CoursesPage staff={staff} />}
         {page === 'knowledge' && (
           <KnowledgePage staff={staff} start={draft} onStarted={() => setDraft(null)} />

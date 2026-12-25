@@ -38,6 +38,9 @@ Azure was chosen because it documents Uzbek in both directions with one key. Sou
 [text to speech](https://learn.microsoft.com/azure/ai-services/speech-service/rest-text-to-speech),
 [ElevenLabs Uzbek](https://elevenlabs.io/speech-to-text/uzbek).
 
+**Phase 05:** `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` and `ELEVENLABS_MODEL_ID` switch ElevenLabs on; the tour speaks through its own cached
+address ([PHASE_05_GUIDED_TOUR §4](PHASE_05_GUIDED_TOUR.md)). `pnpm voice:test` makes the sentences for the listening test.
+
 **The quality of Uzbek speech is not verified.** Before voice is switched on for visitors, test it with at least 50 real sentences from
 adults and children, including course names, and let native speakers judge the voice. Prices and latency must be checked at that time too.
 

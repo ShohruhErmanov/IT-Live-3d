@@ -22,7 +22,8 @@ use quick replies; the assistant summarizes what it understood before recommendi
 
 ## 4. Guided tour
 
-Implemented as a fixed route of five real places without a salesperson (`packages/scene-config/src/tour.ts`). The design:
+**Built in phase 05:** the receptionist walks ahead through 15 stops and explains each room by voice and subtitle; see
+[PHASE_05_GUIDED_TOUR](PHASE_05_GUIDED_TOUR.md). The original design:
 
 1. Assistant proposes a route based on the recommendation (e.g. academy-exterior → staircase → hall →
    study-room) computed with `findRoute`.

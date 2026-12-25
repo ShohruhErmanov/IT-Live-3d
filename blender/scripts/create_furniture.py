@@ -1,6 +1,6 @@
 """Furniture and equipment that is visible in the photos. Modelled once, instanced with shared mesh data.
 
-Only photographed rooms are furnished (study room, kitchen, hall, entrance). Nothing is placed in unseen rooms.
+Here: study room, kitchen, entrance; the rooms known from the videos are in rooms_furniture.py. Nothing is placed in unseen rooms.
 Not reproduced on purpose: people, coats, personal bags, rubbish, New Year decorations, third-party book titles.
 """
 import math
@@ -32,13 +32,13 @@ def cushion(w, d, h, r, mat, seg=4):
     return m
 
 
-def cantilever_chair():
+def cantilever_chair(tube=None, seat="MAT_Chair_BlackLeather", rest="MAT_Chair_BlackLeather"):
     """Black leatherette sled-base chair (photos 08, 17, 18, 19, 20). Faces -Y, origin on the floor under the seat."""
     from mathutils import Matrix, Vector
 
     m, w = Mesh(), 0.215
-    m.merge(cushion(0.43, 0.43, 0.055, 0.06, "MAT_Chair_BlackLeather"), trs((0, -0.015, 0.432)))
-    back = cushion(0.43, 0.25, 0.042, 0.055, "MAT_Chair_BlackLeather")
+    m.merge(cushion(0.43, 0.43, 0.055, 0.06, seat), trs((0, -0.015, 0.432)))
+    back = cushion(0.43, 0.25, 0.042, 0.055, rest)
     back.v = [(x, y, z + 0.35 * x * x) for x, y, z in back.v]  # slightly hollow towards the sitter
     m.merge(back, Matrix.Translation((0, 0.252, 0.735)) @ Matrix.Rotation(math.radians(84), 4, "X"))
     def bend(pts, r=0.05, k=3):
@@ -49,7 +49,7 @@ def cantilever_chair():
             out += [tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * b + t * t * q) for t in [i / k for i in range(k + 1)]]
         return out + [pts[-1]]
     path = [(-w + 0.02, 0.272, 0.80), (-w + 0.01, 0.235, 0.44), (-w, -0.23, 0.42), (-w, -0.26, 0.0125), (-w, 0.24, 0.0125), (w, 0.24, 0.0125), (w, -0.26, 0.0125), (w, -0.23, 0.42), (w - 0.01, 0.235, 0.44), (w - 0.02, 0.272, 0.80)]
-    m.tube(bend(path), 0.0125, TUBE, 8)
+    m.tube(bend(path), 0.0125, tube or TUBE, 8)
     return m
 
 
@@ -182,7 +182,7 @@ def leafy_plant(h=0.75, n=46, seed=1, pot_r=0.15, pot_h=0.30):
     return m
 
 
-def curtain(length, height, seed):
+def curtain(length, height, seed, mat="MAT_Curtain_Burgundy"):
     r = random.Random(seed)
     m = Mesh()
     n = max(12, int(length / 0.028))
@@ -193,7 +193,7 @@ def curtain(length, height, seed):
         return (x, a * (0.65 + 0.35 * (1 - k)), height * k)
     for i in range(n):
         for k in range(3):
-            m.face([pt(i, k / 3), pt(i + 1, k / 3), pt(i + 1, (k + 1) / 3), pt(i, (k + 1) / 3)], "MAT_Curtain_Burgundy", smooth=True)
+            m.face([pt(i, k / 3), pt(i + 1, k / 3), pt(i + 1, (k + 1) / 3), pt(i, (k + 1) / 3)], mat, smooth=True)
     return m
 
 
@@ -419,16 +419,6 @@ def hall_and_street():
     palm = leafy_plant(0.60, 30, 7, 0.19, 0.38).data("ME_Plant_Entrance")
     for i, (x, y, h) in enumerate(((-4.93, -11.15, 0.02), (-4.80, -10.38, 0.42))):
         place(palm, f"GEO_Plant_Entrance_{i + 1}", "COL_Decoration", "exterior", loc=(x, y, h))
-    # CCTV domes and smoke detectors visible in photos 04, 05, 17
-    m = Mesh()
-    for x, y in (east(0.55, -0.6), west(2.2, 1.3)):
-        m.lathe((x, y, F + 3.18), [(0, 0), (0.045, 0.02), (0.055, 0.07), (0.055, 0.20), (0.075, 0.21), (0.075, 0.27), (0, 0.27)], "MAT_Plastic_White", 16)
-        m.lathe((x, y, F + 3.172), [(0, 0), (0.026, 0.008), (0.03, 0.03), (0, 0.03)], "MAT_Screen_Off", 12)
-    m.obj("GEO_Hall_Cameras", "COL_Electronics", "hall")
-    m = Mesh()
-    for x, y in ((1.4, -3.0), west(5.5, 0.78)):
-        m.lathe((x, y, F + CEIL_H - 0.05), [(0, 0), (0.045, 0), (0.052, 0.03), (0.052, 0.05), (0, 0.05)], "MAT_Plastic_White", 16)
-    m.obj("GEO_Hall_SmokeDetectors", "COL_Electronics", "hall")
 
 
 def create_furniture():
@@ -437,3 +427,6 @@ def create_furniture():
     with turned(WEST):
         kitchen()
     hall_and_street()
+    from rooms_furniture import filmed_rooms
+
+    filmed_rooms()

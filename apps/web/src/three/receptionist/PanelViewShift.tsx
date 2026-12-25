@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { MathUtils, PerspectiveCamera } from 'three';
 import { useReceptionistStore } from '../../features/receptionist/receptionist-store';
 import { useExperienceStore } from '../../state/experience-store';
-import { panelShift } from './panel-shift';
+import { panelShift, type TourCard } from './panel-shift';
 
 /**
  * Moves the picture into the part of the screen that the conversation leaves free, so that the receptionist can be seen
@@ -11,7 +11,10 @@ import { panelShift } from './panel-shift';
  */
 export function PanelViewShift() {
   const chat = useReceptionistStore((s) => s.open);
-  const card = useExperienceStore((s) => s.tour?.status === 'at-stop' && !s.travelling);
+  const card = useExperienceStore((s): TourCard => {
+    if (!s.tour || s.tour.status === 'paused') return null;
+    return s.tour.status === 'at-stop' ? 'stop' : 'way';
+  });
   const { width, height } = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
   const shift = useRef({ x: 0, y: 0 });

@@ -8,6 +8,7 @@ import type {
   RoomId,
   VisitorNeeds,
 } from '@itla/shared-types';
+import type { RoomText } from '../tour/rooms.service';
 import type { KnowledgeHit } from '../knowledge/knowledge.service';
 
 /** What a responder (rules or model) proposes. `composeTurn` checks it and makes an AssistantTurn of it. */
@@ -38,6 +39,7 @@ export interface TurnInput {
   history: readonly { role: 'visitor' | 'assistant'; text: string }[];
   needs: VisitorNeeds;
   asked?: keyof VisitorNeeds;
+  rooms: readonly RoomText[];
   courses: readonly CourseEntry[];
   knowledge: readonly KnowledgeHit[];
 }

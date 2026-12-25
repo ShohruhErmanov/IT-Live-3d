@@ -1,10 +1,10 @@
 import {
   ApiErrorResponseSchema,
-  AssistantTurnSchema,
   ConsultationReceivedSchema,
   ConversationEventSchema,
   ConversationStartedSchema,
   PublicCourseSchema,
+  PublicTourSchema,
   ReceptionistConfigSchema,
   TranscriptSchema,
   type ApiErrorCode,
@@ -13,7 +13,9 @@ import {
   type ConversationStarted,
   type Locale,
   type PublicCourse,
+  type PublicTour,
   type ReceptionistConfig,
+  type RoomId,
   type SendMessageRequest,
 } from '@itla/shared-types';
 
@@ -32,14 +34,15 @@ export class ApiError extends Error {
 }
 
 async function call(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<Response> {
-  const { timeoutMs = TIMEOUT_MS, ...rest } = init;
+  const { timeoutMs = TIMEOUT_MS, signal, ...rest } = init;
+  const timeout = AbortSignal.timeout(timeoutMs);
   let response: Response;
   try {
     // The visitor cookie is HttpOnly: the browser sends it, scripts never see it.
     response = await fetch(BASE + path, {
       ...rest,
       credentials: 'include',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch {
     throw new ApiError('NETWORK');
@@ -79,8 +82,13 @@ export async function setConversationLocale(id: string, locale: Locale): Promise
   await call(`/conversations/${id}`, json('PATCH', { locale }));
 }
 
-export async function sendMessage(id: string, message: SendMessageRequest): Promise<AssistantTurn> {
+export async function sendMessage(
+  id: string,
+  message: SendMessageRequest,
+  signal?: AbortSignal,
+): Promise<AssistantTurn> {
   const response = await call(`/conversations/${id}/messages`, {
+    ...(signal && { signal }),
     ...json('POST', message, { Accept: 'text/event-stream' }),
     timeoutMs: ANSWER_TIMEOUT_MS,
   });
@@ -95,8 +103,20 @@ export async function sendMessage(id: string, message: SendMessageRequest): Prom
   throw new ApiError('NETWORK');
 }
 
-export async function explainTourStop(id: string, stopId: string): Promise<AssistantTurn> {
-  return read(await call(`/conversations/${id}/tour-stops`, json('POST', { stopId })), AssistantTurnSchema);
+export async function fetchTour(): Promise<PublicTour> {
+  return read(await call('/tour'), PublicTourSchema);
+}
+
+/** The version makes the address new when a text or the voice has changed, so the browser may keep the sound for a day. */
+export async function fetchTourSpeech(
+  roomId: RoomId,
+  part: number,
+  locale: Locale,
+  version: string,
+): Promise<ArrayBuffer> {
+  const query = `locale=${locale}&v=${encodeURIComponent(version)}`;
+  const response = await call(`/tour/${roomId}/speech/${part}?${query}`, { timeoutMs: 20_000 });
+  return response.arrayBuffer();
 }
 
 /** Server-sent events of a POST; `EventSource` can only do GET. */

@@ -1,26 +1,33 @@
 {
-  "version": "31040ed127b0",
+  "version": "6916f26efb0c",
   "sources": {
-    "exterior.glb": "0316f8266a54ad040c49e12c722cfbeedc4133be689b6f20b9f9f3c7caff7003",
-    "exterior.lightmap.webp": "ce7efec727f2f2b977ce1fef1cd785e9491cc836df4e36456b4dba25cd85026e",
-    "stairs.glb": "489ea83e90437e9dca1bc1c715cd661ae043fc0b09fdc8b7634d4e28c2c1884c",
-    "stairs.lightmap.webp": "3681f16f85bbffc0e0a35d30375edc67e3f24983af84a5f135e28d17ef6e67f8",
-    "hall.glb": "3198644befe8862a81faed751c23c23a9f8f35aaffad41bb2026232bea68a91a",
-    "hall.lightmap.webp": "57bbe8656004a3823050e2d39753cbcecca062671d0769ab971d7c4062df233e",
-    "study-room.glb": "1ff1ad024b7694230c84135b797ae885d753a6a0cc6a74490a1ede41e7c93b86",
-    "study-room.lightmap.webp": "1e9e438d766adb52fdeb4773b6cb2ff3245f84d6b2066d5cdd901074d115fba9",
-    "kitchen.glb": "d2626a14e31617c04acbd6a2c5b678e6e3dbb568250235175df1c6c1aa0dd2ab",
-    "kitchen.lightmap.webp": "e6709c0e23600950a580cc96a3f736177d4ef84c7c3c4b14ee7ea0aaaf79609d",
-    "back-rooms.glb": "fd761f7433c460372ca79e56c4667adf5c3ef485f01d6dd496a3fda77587bcb3",
-    "back-rooms.lightmap.webp": "d9194060fb45f467300ea80f872452be5a73564cf17507dea4dd090c22ce1ff9"
+    "../doors.json": "198ccce4c1ea0f5e8a57a7fddaf54b6c042b555e2f5d99c92254bb89a539429a",
+    "exterior.glb": "1b796c5449cc66ca93d9d21f72679d733e459fce470e9236864e67e10287a64f",
+    "exterior.lightmap.webp": "e68fe1500beb1024510ef307a9600c4b08813d7e6dd09fdc8fa5dda2a249ce1d",
+    "stairs.glb": "fd1ba62bca130701f151ea6db0c332f5946d3afa42b7c12ee244bec270f551d9",
+    "stairs.lightmap.webp": "a4efb81200febeeea60a1aea140e1685eb35adb4f3171a1b07952598fdcb3394",
+    "hall.glb": "17104c0bf53705fd499926d644facf045354a68b99d3b226192f9cfa7057c7e7",
+    "hall.lightmap.webp": "4abd63cbf8c16d8a8ffedbba70218ac547db56858f8d9933d7cd187025964d45",
+    "study-room.glb": "4d3f86a8b28f6ab3cba992c535b646dd8834d198fb8171be64207046da77328a",
+    "study-room.lightmap.webp": "c4e54341f91c89d584744cc7134cd52e014c5b7820e428e33e59ffb9c11601c1",
+    "kitchen.glb": "2bff82a502a75d26498a02c73b3536c8846b9720e147bad5889260ac721fe5b9",
+    "kitchen.lightmap.webp": "df03253ba9ece43a73141e194f8219cfd79c497bec5f26213c16726bea49ebc6",
+    "rooms-south.glb": "2496c17e42dc2f43b2b8809e46e759c4d1d6d767eb99634c70a29d8b2d4883fc",
+    "rooms-south.lightmap.webp": "ad1310721ce5e79a566384df75c193166c70f8b4303af2f1f2b9b16d3cbd89d0",
+    "rooms-east.glb": "63b7fc74dd3424904451bda771c3b19111419dbcf4e6e518ba44ee6db3444c2f",
+    "rooms-east.lightmap.webp": "4f6108e8a838a1947ca50367380f81aeeac85249104df989d45b702bf120ba26",
+    "rooms-north.glb": "2cabb42d43741dfd5414658b23c24386647f72b13a3a271ce455a4fcd91b313f",
+    "rooms-north.lightmap.webp": "ccc599f366ce002710a79d79ce5a420807431d58ec0f0b7d8226392c1505f098",
+    "back-rooms.glb": "4b0554f9effc3de87bcf9c4c32e6fdfab1dd47d218b0e745dc777ca498a882c1",
+    "back-rooms.lightmap.webp": "c8e1bf817882e1b80c747a274cc48ce1936c785d2117733a8fac3e3a0838745e"
   },
   "tiers": {
     "desktop": {
       "modules": {
         "exterior": {
-          "bytes": 694228,
-          "lightmapBytes": 187162,
-          "triangles": 20766,
+          "bytes": 745508,
+          "lightmapBytes": 204900,
+          "triangles": 22312,
           "drawCalls": 41,
           "doors": [
             "DOOR_MainEntrance_Left",
@@ -47,8 +54,8 @@
           ]
         },
         "stairs": {
-          "bytes": 318596,
-          "lightmapBytes": 89640,
+          "bytes": 318600,
+          "lightmapBytes": 89452,
           "triangles": 14632,
           "drawCalls": 16,
           "doors": [],
@@ -64,12 +71,19 @@
           ]
         },
         "hall": {
-          "bytes": 266300,
-          "lightmapBytes": 289162,
-          "triangles": 9741,
-          "drawCalls": 28,
+          "bytes": 626324,
+          "lightmapBytes": 378292,
+          "triangles": 24919,
+          "drawCalls": 82,
           "doors": [
-            "DOOR_Kitchen"
+            "DOOR_3",
+            "DOOR_2",
+            "DOOR_10",
+            "DOOR_6",
+            "DOOR_5",
+            "DOOR_9",
+            "DOOR_7",
+            "DOOR_12"
           ],
           "textures": [
             "T_BeigePanel_BaseColor",
@@ -80,18 +94,26 @@
             "T_ConcreteTile_Roughness",
             "T_Concrete_BaseColor",
             "T_LogoBand_BaseColor",
+            "T_Sign_Apple",
             "T_Sign_Claude",
+            "T_Sign_Director",
+            "T_Sign_ExitArrow",
+            "T_Sign_Google",
             "T_Sign_HR",
             "T_Sign_Kitchen",
+            "T_Sign_Meta",
+            "T_Sign_Microsoft",
+            "T_Sign_OpenAI",
             "T_Sign_Reception",
             "T_Sign_Scratch",
-            "T_Sign_WCArrow"
+            "T_Values_Banners",
+            "T_Values_Posters"
           ]
         },
         "study-room": {
-          "bytes": 632888,
-          "lightmapBytes": 333178,
-          "triangles": 37774,
+          "bytes": 633032,
+          "lightmapBytes": 343464,
+          "triangles": 37772,
           "drawCalls": 29,
           "doors": [],
           "textures": [
@@ -102,8 +124,8 @@
           ]
         },
         "kitchen": {
-          "bytes": 199224,
-          "lightmapBytes": 68988,
+          "bytes": 199052,
+          "lightmapBytes": 66606,
           "triangles": 11010,
           "drawCalls": 20,
           "doors": [],
@@ -112,10 +134,49 @@
             "T_WalnutTop_BaseColor"
           ]
         },
+        "rooms-south": {
+          "bytes": 516732,
+          "lightmapBytes": 323588,
+          "triangles": 35072,
+          "drawCalls": 18,
+          "doors": [],
+          "textures": [
+            "T_ConcreteTile_BaseColor",
+            "T_ConcreteTile_Normal",
+            "T_ConcreteTile_Roughness",
+            "T_Concrete_BaseColor"
+          ]
+        },
+        "rooms-east": {
+          "bytes": 639064,
+          "lightmapBytes": 359108,
+          "triangles": 41836,
+          "drawCalls": 22,
+          "doors": [],
+          "textures": [
+            "T_ConcreteTile_BaseColor",
+            "T_ConcreteTile_Normal",
+            "T_ConcreteTile_Roughness",
+            "T_Concrete_BaseColor"
+          ]
+        },
+        "rooms-north": {
+          "bytes": 617204,
+          "lightmapBytes": 403700,
+          "triangles": 34344,
+          "drawCalls": 29,
+          "doors": [],
+          "textures": [
+            "T_ConcreteTile_BaseColor",
+            "T_ConcreteTile_Normal",
+            "T_ConcreteTile_Roughness",
+            "T_Concrete_BaseColor"
+          ]
+        },
         "back-rooms": {
-          "bytes": 38908,
-          "lightmapBytes": 52380,
-          "triangles": 894,
+          "bytes": 25732,
+          "lightmapBytes": 38004,
+          "triangles": 440,
           "drawCalls": 6,
           "doors": [],
           "textures": [
@@ -150,21 +211,29 @@
         "T_BeigePanel_BaseColor.webp": 43094,
         "T_BlackTile_BaseColor.webp": 10406,
         "T_LogoBand_BaseColor.webp": 5200,
+        "T_Sign_OpenAI.webp": 11630,
+        "T_Sign_Google.webp": 10464,
+        "T_Sign_Apple.webp": 9618,
         "T_Sign_Claude.webp": 10766,
+        "T_Sign_Microsoft.webp": 11034,
+        "T_Sign_Scratch.webp": 10388,
+        "T_Sign_Meta.webp": 10014,
+        "T_Sign_Director.webp": 8780,
+        "T_Values_Posters.webp": 82862,
+        "T_Values_Banners.webp": 64480,
         "T_Sign_Kitchen.webp": 8974,
-        "T_Sign_WCArrow.webp": 2142,
+        "T_Sign_ExitArrow.webp": 3048,
         "T_Sign_HR.webp": 9174,
         "T_Sign_Reception.webp": 10074,
-        "T_Sign_Scratch.webp": 10388,
         "T_WalnutTop_BaseColor.webp": 43468
       }
     },
     "mobile": {
       "modules": {
         "exterior": {
-          "bytes": 694228,
-          "lightmapBytes": 83334,
-          "triangles": 20766,
+          "bytes": 741968,
+          "lightmapBytes": 87194,
+          "triangles": 22096,
           "drawCalls": 41,
           "doors": [
             "DOOR_MainEntrance_Left",
@@ -191,8 +260,8 @@
           ]
         },
         "stairs": {
-          "bytes": 318596,
-          "lightmapBytes": 35580,
+          "bytes": 318600,
+          "lightmapBytes": 35866,
           "triangles": 14632,
           "drawCalls": 16,
           "doors": [],
@@ -208,12 +277,19 @@
           ]
         },
         "hall": {
-          "bytes": 266300,
-          "lightmapBytes": 113200,
-          "triangles": 9741,
-          "drawCalls": 28,
+          "bytes": 543996,
+          "lightmapBytes": 143932,
+          "triangles": 19782,
+          "drawCalls": 82,
           "doors": [
-            "DOOR_Kitchen"
+            "DOOR_3",
+            "DOOR_2",
+            "DOOR_10",
+            "DOOR_6",
+            "DOOR_5",
+            "DOOR_9",
+            "DOOR_7",
+            "DOOR_12"
           ],
           "textures": [
             "T_BeigePanel_BaseColor",
@@ -224,18 +300,26 @@
             "T_ConcreteTile_Roughness",
             "T_Concrete_BaseColor",
             "T_LogoBand_BaseColor",
+            "T_Sign_Apple",
             "T_Sign_Claude",
+            "T_Sign_Director",
+            "T_Sign_ExitArrow",
+            "T_Sign_Google",
             "T_Sign_HR",
             "T_Sign_Kitchen",
+            "T_Sign_Meta",
+            "T_Sign_Microsoft",
+            "T_Sign_OpenAI",
             "T_Sign_Reception",
             "T_Sign_Scratch",
-            "T_Sign_WCArrow"
+            "T_Values_Banners",
+            "T_Values_Posters"
           ]
         },
         "study-room": {
-          "bytes": 632888,
-          "lightmapBytes": 131534,
-          "triangles": 37774,
+          "bytes": 508704,
+          "lightmapBytes": 135412,
+          "triangles": 26686,
           "drawCalls": 29,
           "doors": [],
           "textures": [
@@ -246,9 +330,9 @@
           ]
         },
         "kitchen": {
-          "bytes": 199224,
-          "lightmapBytes": 28272,
-          "triangles": 11010,
+          "bytes": 189208,
+          "lightmapBytes": 25808,
+          "triangles": 10110,
           "drawCalls": 20,
           "doors": [],
           "textures": [
@@ -256,10 +340,49 @@
             "T_WalnutTop_BaseColor"
           ]
         },
+        "rooms-south": {
+          "bytes": 327956,
+          "lightmapBytes": 122612,
+          "triangles": 16426,
+          "drawCalls": 18,
+          "doors": [],
+          "textures": [
+            "T_ConcreteTile_BaseColor",
+            "T_ConcreteTile_Normal",
+            "T_ConcreteTile_Roughness",
+            "T_Concrete_BaseColor"
+          ]
+        },
+        "rooms-east": {
+          "bytes": 446808,
+          "lightmapBytes": 139680,
+          "triangles": 22790,
+          "drawCalls": 22,
+          "doors": [],
+          "textures": [
+            "T_ConcreteTile_BaseColor",
+            "T_ConcreteTile_Normal",
+            "T_ConcreteTile_Roughness",
+            "T_Concrete_BaseColor"
+          ]
+        },
+        "rooms-north": {
+          "bytes": 471272,
+          "lightmapBytes": 151976,
+          "triangles": 21356,
+          "drawCalls": 29,
+          "doors": [],
+          "textures": [
+            "T_ConcreteTile_BaseColor",
+            "T_ConcreteTile_Normal",
+            "T_ConcreteTile_Roughness",
+            "T_Concrete_BaseColor"
+          ]
+        },
         "back-rooms": {
-          "bytes": 38908,
-          "lightmapBytes": 22770,
-          "triangles": 894,
+          "bytes": 25732,
+          "lightmapBytes": 15870,
+          "triangles": 440,
           "drawCalls": 6,
           "doors": [],
           "textures": [
@@ -294,12 +417,20 @@
         "T_BeigePanel_BaseColor.webp": 9052,
         "T_BlackTile_BaseColor.webp": 2980,
         "T_LogoBand_BaseColor.webp": 2710,
+        "T_Sign_OpenAI.webp": 6748,
+        "T_Sign_Google.webp": 6502,
+        "T_Sign_Apple.webp": 6118,
         "T_Sign_Claude.webp": 6674,
+        "T_Sign_Microsoft.webp": 6468,
+        "T_Sign_Scratch.webp": 6412,
+        "T_Sign_Meta.webp": 6254,
+        "T_Sign_Director.webp": 5880,
+        "T_Values_Posters.webp": 52932,
+        "T_Values_Banners.webp": 28072,
         "T_Sign_Kitchen.webp": 5846,
-        "T_Sign_WCArrow.webp": 1514,
+        "T_Sign_ExitArrow.webp": 2252,
         "T_Sign_HR.webp": 5984,
         "T_Sign_Reception.webp": 6328,
-        "T_Sign_Scratch.webp": 6412,
         "T_WalnutTop_BaseColor.webp": 7912
       }
     }

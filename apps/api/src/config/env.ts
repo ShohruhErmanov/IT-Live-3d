@@ -57,6 +57,13 @@ const EnvSchema = z.object({
   AI_TTS_VOICE_EN: optional(voice),
   AI_TTS_REGION: optional(region),
 
+  // ElevenLabs for the voice of the guide. A key switches it on unless AI_TTS_PROVIDER names another provider.
+  ELEVENLABS_API_KEY: optional(z.string()),
+  ELEVENLABS_VOICE_ID: optional(voice),
+  ELEVENLABS_MODEL_ID: optional(z.string().regex(/^[a-z0-9_]{1,60}$/)),
+  // Spoken explanations of the rooms are kept here, so that each is paid for once.
+  SPEECH_CACHE_DIR: z.string().min(1).default('.cache/speech'),
+
   // Messages to the staff about new requests. All three are needed; without them the admin app is the only place.
   NOTIFY_TELEGRAM_BOT_TOKEN: optional(z.string().regex(/^\d+:[\w-]{20,}$/)),
   // A number, never an @name: a chat with a public name would be readable for everybody.
@@ -70,6 +77,19 @@ const EnvSchema = z.object({
 
 export type ApiEnv = z.infer<typeof EnvSchema>;
 
+/** The ELEVENLABS_* names are a short form of AI_TTS_*; the longer ones win where both are set. */
+function withElevenLabs(env: ApiEnv): ApiEnv {
+  if (env.AI_STT_PROVIDER === 'elevenlabs') env.AI_STT_API_KEY ??= env.ELEVENLABS_API_KEY;
+  if (env.ELEVENLABS_API_KEY && env.AI_TTS_PROVIDER === 'none') env.AI_TTS_PROVIDER = 'elevenlabs';
+  if (env.AI_TTS_PROVIDER !== 'elevenlabs') return env;
+  env.AI_TTS_API_KEY ??= env.ELEVENLABS_API_KEY;
+  env.AI_TTS_MODEL ??= env.ELEVENLABS_MODEL_ID;
+  env.AI_TTS_VOICE_UZ ??= env.ELEVENLABS_VOICE_ID;
+  env.AI_TTS_VOICE_RU ??= env.ELEVENLABS_VOICE_ID;
+  env.AI_TTS_VOICE_EN ??= env.ELEVENLABS_VOICE_ID;
+  return env;
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   const parsed = EnvSchema.safeParse(source);
   if (!parsed.success) {
@@ -82,7 +102,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   ) {
     throw new Error('API_CORS_ORIGINS must not contain localhost origins in production');
   }
-  return parsed.data;
+  return withElevenLabs(parsed.data);
 }
 
 /** Injection token of the checked environment. */

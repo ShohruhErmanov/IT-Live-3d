@@ -3,6 +3,8 @@ import type { WalkPosition } from '@itla/scene-config';
 /** Distance ahead of the visitor that the view turns to; short enough to look into a corner before turning. */
 const LOOK_AHEAD_M = 1.4;
 const ACCELERATION = 2.4;
+/** Slowing down for somebody or something in the way. */
+const BRAKING = 5;
 
 export interface RouteStep {
   x: number;
@@ -30,6 +32,20 @@ export class RouteFollower {
     this.length = this.marks[this.marks.length - 1]!;
   }
 
+  /** Metres left. */
+  get remaining(): number {
+    return this.length - this.travelled;
+  }
+
+  get currentSpeed(): number {
+    return this.speed;
+  }
+
+  /** Point of the route `metres` ahead of here (behind it if negative). */
+  ahead(metres: number): WalkPosition {
+    return this.pointAt(this.travelled + metres);
+  }
+
   pointAt(distance: number): WalkPosition {
     const d = Math.min(this.length, Math.max(0, distance));
     let i = 1;
@@ -43,7 +59,11 @@ export class RouteFollower {
 
   advance(topSpeed: number, dt: number): RouteStep {
     const braking = Math.sqrt(2 * ACCELERATION * Math.max(0, this.length - this.travelled));
-    this.speed = Math.min(topSpeed, this.speed + ACCELERATION * dt, Math.max(0.15, braking));
+    this.speed =
+      this.speed > topSpeed
+        ? Math.max(topSpeed, this.speed - BRAKING * dt)
+        : Math.min(topSpeed, this.speed + ACCELERATION * dt);
+    this.speed = Math.min(this.speed, Math.max(0.15, braking));
     this.travelled = Math.min(this.length, this.travelled + this.speed * dt);
     const here = this.pointAt(this.travelled);
     const from = this.pointAt(Math.min(this.travelled, this.length - 0.3));
@@ -54,7 +74,7 @@ export class RouteFollower {
       z: here.z,
       yaw: Math.atan2(from.x - ahead.x, from.z - ahead.z),
       pitch: run > 0.01 ? Math.atan2(ahead.y - from.y, run) * 0.45 : 0,
-      remaining: this.length - this.travelled,
+      remaining: this.remaining,
     };
   }
 }

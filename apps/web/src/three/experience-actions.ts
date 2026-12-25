@@ -1,6 +1,7 @@
 import type { AssistantAction, RoomId } from '@itla/shared-types';
 import { getRoom, RECEPTIONIST_CHARACTER } from '@itla/scene-config';
 import { findObject, useExperienceStore } from '../state/experience-store';
+import { hasExplanation } from '../state/tour-content';
 import { emitExperienceEvent } from './experience-events';
 
 export type ActionResult = { handled: true } | { handled: false; reason: 'unknown-target' | 'not-available' };
@@ -17,9 +18,12 @@ export function dispatchExperienceAction(action: AssistantAction): ActionResult 
   return result;
 }
 
+/** The receptionist leads the visitor and tells about the room; where she has nothing to say, the visitor just goes there. */
 function goToRoom(id: RoomId): ActionResult {
   const { sceneId, entryPointId } = getRoom(id);
-  useExperienceStore.getState().goTo({ sceneId, entryPointId });
+  const store = useExperienceStore.getState();
+  if (hasExplanation(id)) store.explainRoom(id);
+  else store.goTo({ sceneId, entryPointId });
   return { handled: true };
 }
 

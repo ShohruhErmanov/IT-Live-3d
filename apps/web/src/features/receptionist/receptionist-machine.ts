@@ -41,6 +41,8 @@ export type ReceptionistEvent =
   | { type: 'GUIDING_STARTED' }
   | { type: 'GUIDING_ENDED' }
   | { type: 'FAILED' }
+  /** The visitor has seen the error; she is ready for the next question. */
+  | { type: 'RECOVERED' }
   | { type: 'CLOSED' };
 
 export const INITIAL_STATE: ReceptionistState = {
@@ -90,8 +92,11 @@ export function reduceReceptionist(state: ReceptionistState, event: Receptionist
       return resting ? rest(false) : { ...state, guiding: false };
     case 'FAILED':
       return { ...state, status: 'error', gesture: 'idle', audible: false };
+    case 'RECOVERED':
+      return state.status === 'error' ? rest(state.guiding) : state;
     case 'CLOSED':
-      return rest(state.guiding);
+      // An answer that is still on its way keeps the next question waiting, also with the panel closed.
+      return state.status === 'processing' ? state : rest(state.guiding);
   }
 }
 

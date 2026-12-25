@@ -14,7 +14,7 @@ vi.mock('./api', async (original) => ({
   setConversationLocale: vi.fn(),
   transcribe: vi.fn(),
   fetchSpeech: vi.fn(),
-  explainTourStop: vi.fn(),
+  fetchTourSpeech: vi.fn(),
 }));
 vi.mock('./voice/recorder', async (original) => ({
   ...(await original<typeof recorder>()),
@@ -63,7 +63,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   disconnect();
-  if (chat().soundOn) chat().toggleSound();
+  useReceptionistStore.setState({ soundOn: false, soundChosen: false });
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -79,7 +79,8 @@ describe('conversation', () => {
     expect(tour().travel).toBe(before);
     expect(tour().tour).toBeNull();
     chat().perform(start);
-    expect(tour().tour).toEqual({ stop: 0, status: 'moving' });
+    expect(tour().tour).toMatchObject({ index: 0, status: 'moving' });
+    expect(chat().soundOn).toBe(true);
     expect(chat().receptionist.guiding).toBe(true);
   });
 
@@ -90,26 +91,71 @@ describe('conversation', () => {
     expect(tour().tour).toBeNull();
   });
 
-  it('explains a stop on arrival and falls silent when the visitor goes on', async () => {
-    vi.mocked(api.explainTourStop).mockResolvedValue(
-      turn('Bu kirish', { type: 'PLAY_ANIMATION', animation: 'pointing', loop: false }),
-    );
-    tour().startTour();
-    expect(api.explainTourStop).not.toHaveBeenCalled();
-    tour().arrive(tour().travel.id);
-    await vi.waitFor(() => expect(chat().entries.at(-1)?.text).toBe('Bu kirish'));
-    expect(api.explainTourStop).toHaveBeenCalledWith(id, 'entrance');
-    expect(chat().receptionist).toMatchObject({ status: 'explaining', gesture: 'pointing', guiding: true });
-    tour().nextStop();
-    expect(chat().receptionist.status).toBe('guiding');
+  it('is ready again some time after an error', async () => {
+    vi.useFakeTimers();
+    vi.mocked(api.sendMessage).mockRejectedValueOnce(new api.ApiError('NETWORK'));
+    await chat().send('Savol');
+    expect(chat().receptionist.status).toBe('error');
+    vi.advanceTimersByTime(6000);
+    vi.useRealTimers();
+    expect(chat().receptionist.status).toBe('idle');
+    expect(chat().entries.at(-1)?.failed).toBe('NETWORK');
   });
 
-  it('shows a stop with a gesture when the conversation is not available', async () => {
-    vi.mocked(api.explainTourStop).mockRejectedValue(new api.ApiError('NETWORK'));
-    tour().startTour();
+  it('greets nobody who has left while the conversation was starting', async () => {
+    chat().leave();
+    let begin!: (value: Awaited<ReturnType<typeof api.startConversation>>) => void;
+    vi.mocked(api.startConversation).mockReturnValue(new Promise((resolve) => (begin = resolve)));
+    chat().show();
+    await vi.waitFor(() => expect(api.startConversation).toHaveBeenCalledTimes(2));
+    chat().leave();
+    begin({ conversationId: id, greeting: turn('Salom') });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(chat()).toMatchObject({ connection: 'none', conversationId: null, entries: [] });
+    expect(chat().receptionist.status).toBe('idle');
+  });
+
+  it('keeps an answer that arrives after closing the panel in the conversation, without speaking', async () => {
+    chat().toggleSound();
+    let answer!: (value: AssistantTurn) => void;
+    vi.mocked(api.sendMessage).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const sent = chat().send('Savol');
+    chat().hide();
+    // A second question now would be refused by the server.
+    expect(chat().receptionist.status).toBe('processing');
+    answer(turn('Kech javob'));
+    await sent;
+    expect(chat().entries.at(-1)?.text).toBe('Kech javob');
+    expect(chat().receptionist.status).toBe('idle');
+    expect(api.fetchSpeech).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting for an answer when the visitor leaves', async () => {
+    let signal: AbortSignal | undefined;
+    vi.mocked(api.sendMessage).mockImplementation((_id, _message, given) => {
+      signal = given;
+      return new Promise((_, reject) =>
+        given!.addEventListener('abort', () => reject(new api.ApiError('NETWORK'))),
+      );
+    });
+    const sent = chat().send('Savol');
+    chat().leave();
+    await sent;
+    expect(signal?.aborted).toBe(true);
+    expect(chat()).toMatchObject({ entries: [], receptionist: { status: 'idle' } });
+  });
+
+  it('tells the server at which stop of the tour "this room" is', async () => {
+    vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
+    tour().explainRoom('hr-room');
+    tour().enterScene('hall');
     tour().arrive(tour().travel.id);
-    await vi.waitFor(() => expect(chat().receptionist.gesture).toBe('pointing'));
-    expect(chat().voiceProblem).toBeNull();
+    await chat().send('Bu xona nima?');
+    expect(vi.mocked(api.sendMessage).mock.lastCall?.[1]).toEqual({
+      text: 'Bu xona nima?',
+      roomId: 'hr-room',
+    });
   });
 
   it('keeps a message that did not arrive and sends it again on request', async () => {
@@ -190,6 +236,25 @@ describe('voice', () => {
     chat().hide();
     expect(recording.cancel).toHaveBeenCalled();
     expect(chat().microphone).toBe('off');
+  });
+
+  it('gives up a recording when the visitor writes instead, and drops words that come too late', async () => {
+    vi.mocked(startRecording).mockResolvedValue(recording);
+    vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
+    await chat().toggleMicrophone();
+    await chat().send('Yozma savol');
+    expect(recording.cancel).toHaveBeenCalled();
+    expect(chat().microphone).toBe('off');
+
+    let hear!: (text: string) => void;
+    vi.mocked(api.transcribe).mockReturnValue(new Promise((resolve) => (hear = resolve)));
+    await chat().toggleMicrophone();
+    const recognised = chat().toggleMicrophone();
+    await vi.waitFor(() => expect(api.transcribe).toHaveBeenCalled());
+    chat().hide();
+    hear('Kech matn');
+    await recognised;
+    expect(chat()).toMatchObject({ input: '', microphone: 'off' });
   });
 
   it('explains a refused microphone and a failed recognition, and text still works', async () => {

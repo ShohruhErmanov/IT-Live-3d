@@ -1,7 +1,7 @@
 """Renders the academy signage seen in the photos to textures (orthographic, emission only).
 
 Usage: blender -b --factory-startup --python-exit-code 2 --python make_branding.py -- <output-dir>
-Text sizes and layout follow photos 02, 04, 05, 06, 09, 12 and 16. No phone numbers are reproduced.
+Text sizes and layout follow photos 02, 04, 05, 06, 09, 12 and 16 and the videos of 25 December 2026. No phone numbers are reproduced.
 """
 import os
 import sys
@@ -142,11 +142,65 @@ room_sign("T_Sign_Scratch", ["Scratch", "room"], letter="S")
 room_sign("T_Sign_Kitchen", ["Kitchen"], cloche)
 room_sign("T_Sign_Reception", ["RECEPTION"], bell)
 
-# WC arrow plate, 0.19 x 0.10 m
+
+def ring(cx, cy, rx, ry, w, n=24, a0=0.0, a1=360.0):
+    """Elliptic band as quads."""
+    p = lambda a, k: (cx + (rx + k) * math.cos(a), cy + (ry + k) * math.sin(a))
+    t = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]
+    return [[p(u, -w / 2), p(v, -w / 2), p(v, w / 2), p(u, w / 2)] for u, v in zip(t, t[1:])]
+
+
+# further rooms, videos v01, v03, v04, v06, v10; the pictograms are simplified
+apple = [logo.circle(0.089, 0.054, 0.0175), logo.circle(0.104, 0.054, 0.0175), rrect(0.082, 0.040, 0.111, 0.066, 0.006), [(0.098, 0.075), (0.104, 0.079), (0.108, 0.088), (0.101, 0.085)]]
+squares = [logo.rect(x, y, x + 0.022, y + 0.022) for x in (0.073, 0.098) for y in (0.034, 0.059)]
+knot = [q for i in range(6) for q in ring(0.097 + 0.0115 * math.cos(math.pi * i / 3), 0.058 + 0.0115 * math.sin(math.pi * i / 3), 0.0125, 0.0125, 0.0035, 14)]
+loop = ring(0.0845, 0.058, 0.0125, 0.016, 0.006) + ring(0.1095, 0.058, 0.0125, 0.016, 0.006)
+person = [logo.circle(0.097, 0.076, 0.0125), rrect(0.075, 0.030, 0.119, 0.060, 0.010)]
+room_sign("T_Sign_Apple", ["Apple", "room"], apple)
+room_sign("T_Sign_Microsoft", ["Microsoft", "room"], squares)
+room_sign("T_Sign_Google", ["Google", "room"], ring(0.097, 0.058, 0.021, 0.021, 0.009, 24, 45, 360) + [logo.rect(0.097, 0.0535, 0.1225, 0.0625)])
+room_sign("T_Sign_OpenAI", ["OpenAI", "room"], knot)
+room_sign("T_Sign_Meta", ["Meta", "room"], loop)
+room_sign("T_Sign_Director", ["Director"], person)
+
+# exit arrow plate beside the kitchen door, 0.19 x 0.10 m (v03/6)
 poly([logo.rect(-1, -1, 1, 1)], "b3151f", z=0)
-text("WC", 0.095, 0.058, 0.036, WHITE)
-poly([logo.rect(0.05, 0.026, 0.165, 0.036), [(0.022, 0.031), (0.055, 0.012), (0.055, 0.050)]], WHITE)
-shoot("T_Sign_WCArrow", 0.19, 0.10, 1200)
+text("CHIQISH", 0.095, 0.066, 0.031, WHITE)
+poly([logo.rect(0.06, 0.022, 0.155, 0.040), [(0.030, 0.031), (0.066, 0.006), (0.066, 0.056)]], WHITE)
+shoot("T_Sign_ExitArrow", 0.19, 0.10, 1200)
+
+# seven posters of the values wall (v10/28-47, v01/20): titles as filmed; the small text cannot be read and stays grey lines
+VALUES = (["MOSLASHUV-", "CHANLIK"], ["MAS\u2019ULIYATLILIK"], ["JAMOAVIYLIK"], ["ADOLATLILIK"], ["TARTIBLILIK"], ["MIJOZ E\u2019TIBORIMIZ", "MARKAZIDA"], ["YANGILIKLARGA", "OCHIQLIK"])
+PW, PH = 0.50, 0.98
+for k, lines in enumerate(VALUES):
+    x = k * PW
+    house = lambda i: [(x + i, i), (x + PW - i, i), (x + PW - i, PH - 0.17 - i * 0.3), (x + PW / 2, PH - i * 1.2), (x + i, PH - 0.17 - i * 0.3)]
+    poly([house(0.012)], "c9c5c7", z=0.0)
+    poly([house(0.018)], "fbf9fa", z=0.02)
+    for a_, b_ in (((0.03, 0.80), (0.25, 0.70)), ((0.25, 0.70), (0.47, 0.80))):  # folded flap line
+        poly([[(x + a_[0], a_[1]), (x + b_[0], b_[1]), (x + b_[0], b_[1] + 0.005), (x + a_[0], a_[1] + 0.005)]], "a32035", z=0.04)
+    poly(ring(x + 0.25, 0.845, 0.034, 0.034, 0.010), "a32035", z=0.05)
+    poly([logo.circle(x + 0.25, 0.845, 0.014)], "33475e", z=0.05)
+    for j, t in enumerate(lines):
+        text(t, x + 0.25, (0.655, 0.618)[j] if len(lines) == 2 else 0.635, 0.036, "3b1620", width=min(0.40, 0.027 * len(t)))
+    for j in range(4):
+        poly([logo.rect(x + 0.07 + 0.012 * j, 0.575 - 0.020 * j, x + 0.43 - 0.012 * j, 0.581 - 0.020 * j)], "8f898d", z=0.05)
+    for c, col in ((0.145, "2f9a4c"), (0.355, "c4263a")):
+        poly([logo.circle(x + c, 0.455, 0.017)], col, z=0.05)
+        for g in range(5):
+            for j in range(3):
+                y = 0.415 - 0.077 * g - 0.015 * j
+                poly([logo.rect(x + c - 0.075, y, x + c + (0.075, 0.066, 0.040)[j], y + 0.005)], "9c969a", z=0.05)
+shoot("T_Values_Posters", PW * 7, PH, 580, alpha=True)
+
+# the two banners above them, 4.40 x 0.72 m together
+BW = 4.40
+poly([logo.rect(0.0, 0.27, BW, 0.72), logo.rect(0.35, 0.0, BW - 0.35, 0.23)], "8f1a2c", z=0)
+poly([logo.rect(0.012, 0.282, BW - 0.012, 0.708), logo.rect(0.362, 0.012, BW - 0.362, 0.218)], "f6f3f4", z=0.05)
+text("iT VA ZAMONAVIY KASBLARNI SIFATLI O\u2018RGATISH ORQALI, XALQARO DARAJADAGI", BW / 2, 0.525, 0.12, "3a1a22", width=4.15)
+text("RAQOBATDOSH MUTAXASSISLARNI TAYYORLASH.", BW / 2, 0.345, 0.12, "3a1a22", width=2.75)
+text("BIZNI USHBU QADRIYATLAR BIRLASHTIRADI!", BW / 2, 0.070, 0.115, "3a1a22", width=3.35)
+shoot("T_Values_Banners", BW, 0.72, 465, alpha=True)
 
 # entrance banner, 1.66 x 0.90 m
 poly([logo.rect(-1, -1, 3, 3)], "d01424", z=0)

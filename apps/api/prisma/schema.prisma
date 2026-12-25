@@ -177,16 +177,22 @@ model CourseInstructor {
   @@map("course_instructors")
 }
 
+// What staff changed about a room. An empty field stands for the checked text in @itla/scene-config; without a row
+// nothing was changed.
 model Room {
-  id          String   @id @default(uuid()) @db.Uuid
-  // Must match a SceneId from @itla/shared-types (e.g. "study-room").
-  sceneId     String   @unique
-  title       Json // LocalizedText
-  description Json? // LocalizedText
-  courseId    String?  @db.Uuid // primary course shown in this room
-  isEnabled   Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(uuid()) @db.Uuid
+  // A RoomId from @itla/shared-types (e.g. "study-room").
+  roomKey      String   @unique
+  title        Json? // LocalizedText
+  description  Json? // LocalizedText
+  explanation  Json? // LocalizedText[], said by the guide
+  guideX       Float? // where the guide stands, metres
+  guideZ       Float?
+  tourPosition Int?
+  courseId     String?  @db.Uuid // primary course shown in this room
+  isEnabled    Boolean  @default(true) // part of the guided tour
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   course  Course?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
   assets  RoomAsset[]
@@ -365,6 +371,10 @@ model ReceptionistSettings {
   aiEnabled         Boolean  @default(true)
   voiceEnabled      Boolean  @default(true)
   locales           String[] @default(["uz", "ru", "en"])
+  defaultLocale     String   @default("uz")
+  voiceId           String   @default("")
+  voiceSpeed        Float    @default(1)
+  voiceStability    Float    @default(0.5)
   extraInstructions String   @default("")
   dailyAiTurns      Int      @default(500)
   updatedAt         DateTime @updatedAt

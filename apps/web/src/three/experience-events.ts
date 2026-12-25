@@ -1,4 +1,4 @@
-import type { AssistantActionType, SceneId } from '@itla/shared-types';
+import type { AssistantActionType, RoomId, SceneId } from '@itla/shared-types';
 
 /**
  * Facts about the visit, for parts that react to the visitor without being part of the 3D view: the assistant
@@ -10,7 +10,7 @@ export type ExperienceEvent =
   | { type: 'OBJECT_OPENED'; sceneId: SceneId; objectId: string }
   /** The visitor used the place of the receptionist in the hall. */
   | { type: 'RECEPTIONIST_CALLED' }
-  | { type: 'TOUR_STOP_REACHED'; stopId: string; index: number }
+  | { type: 'TOUR_STOP_REACHED'; roomId: RoomId; index: number }
   | { type: 'TOUR_ENDED'; completed: boolean }
   | { type: 'ACTION_REJECTED'; action: AssistantActionType; reason: string };
 

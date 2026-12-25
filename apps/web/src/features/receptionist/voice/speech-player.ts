@@ -1,6 +1,8 @@
 import { mouthShapeOf, SILENT_MOUTH, type MouthShape } from './mouth-shape';
 import { loudnessOf } from './wav';
 
+const RESUME_MS = 1500;
+
 interface Output {
   context: AudioContext;
   analyser: AnalyserNode;
@@ -10,6 +12,8 @@ interface Output {
 
 let output: Output | null = null;
 let playing: AudioBufferSourceNode | null = null;
+let volume: GainNode | null = null;
+let muted = false;
 
 function open() {
   if (!output) {
@@ -18,7 +22,10 @@ function open() {
     analyser.fftSize = 1024;
     // The mouth has to follow syllables; the default smooths them away.
     analyser.smoothingTimeConstant = 0.4;
-    analyser.connect(context.destination);
+    // Behind the analyser: with the sound muted the figure still speaks, in step with the subtitle.
+    volume = context.createGain();
+    volume.gain.value = muted ? 0 : 1;
+    analyser.connect(volume).connect(context.destination);
     output = {
       context,
       analyser,
@@ -35,11 +42,20 @@ export function unlockSound(): void {
   if (context.state === 'suspended') void context.resume();
 }
 
+export function setMuted(value: boolean): void {
+  muted = value;
+  if (volume) volume.gain.value = muted ? 0 : 1;
+}
+
 /** Plays a spoken answer. `onStart` runs when the sound really begins; resolves when it ends or is stopped. */
 export async function playSpeech(data: ArrayBuffer, onStart: () => void): Promise<void> {
   const { context, analyser } = open();
-  // A page in the background or a phone call can have paused the sound output.
-  if (context.state !== 'running') await context.resume();
+  // A page in the background or a phone call can have paused the sound output. Where the browser wants a click first,
+  // the promise stays open forever, so it must not be waited for without a limit.
+  if (context.state !== 'running') {
+    await Promise.race([context.resume(), new Promise((resolve) => setTimeout(resolve, RESUME_MS))]);
+    if ((context.state as AudioContextState) !== 'running') throw new Error('The browser blocks the sound');
+  }
   const audio = await context.decodeAudioData(data);
   stopSpeech();
   const source = context.createBufferSource();

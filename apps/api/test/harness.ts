@@ -1,7 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { StaffRole } from '@itla/shared-types';
-import type { AiAdapters, LlmRequest } from '../src/ai/ai.types';
+import type { AiAdapters, LlmRequest, VoiceStyle } from '../src/ai/ai.types';
 import type { Database as DatabaseType } from '../src/database/database.service';
 import type { Notifier } from '../src/notifications/notifier';
 import { createApp, Database, hashPassword, loadEnv } from './dist';
@@ -19,7 +22,8 @@ export class FakeAi {
     throw new Error('no answer prepared');
   };
   transcribe: () => string = () => '';
-  synthesize: () => Buffer = () => Buffer.from('mp3');
+  synthesize: () => Buffer | Promise<Buffer> = () => Buffer.from('mp3');
+  spoken: { text: string; locale: string; style?: VoiceStyle }[] = [];
 
   readonly adapters: AiAdapters = {
     llm: {
@@ -36,7 +40,11 @@ export class FakeAi {
     speechToText: { id: 'fake:stt', transcribe: async () => this.transcribe() },
     textToSpeech: {
       id: 'fake:tts',
-      synthesize: async () => ({ audio: this.synthesize(), contentType: 'audio/mpeg' }),
+      voiceFor: (locale) => `voice-${locale}`,
+      synthesize: async (text, locale, style) => {
+        this.spoken.push({ text, locale, ...(style && { style }) });
+        return { audio: await this.synthesize(), contentType: 'audio/mpeg' };
+      },
     },
   };
 }
@@ -52,7 +60,9 @@ export interface TestApi {
 }
 
 export async function startApi(adapters: AiAdapters, notifier: Notifier | null = null): Promise<TestApi> {
+  const speechCache = mkdtempSync(join(tmpdir(), 'itla-speech-'));
   const env = loadEnv({
+    SPEECH_CACHE_DIR: speechCache,
     DATABASE_URL: testDatabaseUrl(),
     API_LOG_LEVEL: 'error',
     NODE_ENV: 'test',
@@ -79,7 +89,10 @@ export async function startApi(adapters: AiAdapters, notifier: Notifier | null =
       if (login.status !== 200) throw new Error(`login failed: ${login.status}`);
       return client;
     },
-    close: () => app.close(),
+    async close() {
+      await app.close();
+      rmSync(speechCache, { recursive: true });
+    },
   };
 }
 
@@ -87,7 +100,7 @@ async function emptyDatabase(db: DatabaseType): Promise<void> {
   const [row] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
   if (row?.name !== 'itla_test') throw new Error('Refusing to empty a database that is not itla_test');
   await db.$executeRaw`TRUNCATE users, audit_logs, courses, knowledge_documents, visitors, leads, provider_usage,
-    receptionist_settings, unanswered_questions, server_errors CASCADE`;
+    receptionist_settings, rooms, unanswered_questions, server_errors CASCADE`;
   await db.$disconnect();
 }
 

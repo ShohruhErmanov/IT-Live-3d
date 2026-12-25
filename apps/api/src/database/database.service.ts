@@ -13,6 +13,8 @@ export class Database extends PrismaClient implements OnApplicationShutdown {
         connectionString: env.DATABASE_URL ?? 'postgresql://unset:unset@127.0.0.1:1/unset',
         connectionTimeoutMillis: 5000,
         max: 10,
+        // The default of 10 s would open a new connection for nearly every visitor of a quiet site.
+        idleTimeoutMillis: 300_000,
       }),
     });
   }

@@ -24,7 +24,7 @@ lightweight GLB preview on the asset page (lazy-loaded).
 | Courses           | Create/edit localized content (uz/ru/en side-by-side), tags, ages, duration, price + visibility, schedule note, trial policy, evaluation; preview; publish/archive |
 | Course curriculum | Ordered modules with skills and project ideas (drag-to-reorder)                                                                                                    |
 | Instructors       | Profiles, photos, consent date (required to publish)                                                                                                               |
-| Rooms             | Map `sceneId` ↔ title/description/primary course; enable/disable rooms                                                                                             |
+| Rooms             | **Built in phase 05** ("Xonalar va sayohat"): names, descriptions, spoken explanations, order of the tour, rooms left out, place of the guide                      |
 | 3D assets         | Upload GLB (validated server-side), view measured budgets, activate/roll back versions per tier                                                                    |
 | Lesson videos     | Upload, poster, captions file, consent confirmation, link to course/room                                                                                           |
 | Student projects  | Media, display name, consent confirmation, link to course                                                                                                          |

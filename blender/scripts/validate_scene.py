@@ -13,12 +13,13 @@ import bpy
 from mathutils import Vector
 
 ANCHORS = {"academy_entrance", "visitor_spawn", "reception_spawn", "reception_interaction", "salesperson_spawn", "classroom_01_spawn", "classroom_02_spawn", "classroom_03_spawn",
-           "hr_room_spawn", "room_07_spawn", "kitchen_spawn"}
+           "hr_room_spawn", "room_07_spawn", "kitchen_spawn",
+           "apple_room_spawn", "microsoft_room_spawn", "google_room_spawn", "meta_room_spawn"}
 FORBIDDEN = {"parent_consultation_spawn": "no such room in the photos", "project_gallery_spawn": "no such room in the photos"}
 COLS = {"COL_Architecture", "COL_Exterior", "COL_Furniture", "COL_Electronics", "COL_Decoration", "COL_Branding", "COL_Lighting", "COL_Cameras", "COL_Markers"}
 VIEWS = {"exterior_front", "exterior_perspective", "entrance", "hall_reception", "corridor_main", "study_room_wide", "kitchen"}
 PREFIX = {"MESH": "GEO_", "LIGHT": "LGT_", "CAMERA": "CAM_"}
-BUDGET = {"exterior": (400_000, 120, 20e6), "academy": (900_000, 270, 45e6)}  # scene-config desktop tiers; the combined file = exterior + interior
+BUDGET = {"exterior": (400_000, 120, 20e6), "academy": (1_600_000, 480, 60e6)}  # scene-config desktop tiers; the combined file = exterior + interior
 INTERIOR = (500_000, 150, 25e6)
 results = []
 
@@ -94,7 +95,7 @@ def master(path):
     lo, hi = bounds([o for o in meshes if o["itla_zone"] == "hall" and o.name.startswith("GEO_Floor")])
     check("hall floor level is 3.80 m", abs(lo[2] - 3.78) < 0.03 and abs(hi[2] - 3.8) < 0.01, f"{lo[2]:.2f}..{hi[2]:.2f}")
     zones = {}
-    for z in ("exterior", "stairs", "hall", "study-room", "kitchen", "back-rooms"):
+    for z in ("exterior", "stairs", "hall", "study-room", "kitchen", "rooms-south", "rooms-east", "rooms-north", "back-rooms"):
         zs = [o for o in meshes if o["itla_zone"] == z]
         zones[z] = (bounds(zs), sum(len(p.vertices) - 2 for o in zs for p in o.data.polygons))
     return zones

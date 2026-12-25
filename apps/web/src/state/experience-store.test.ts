@@ -3,16 +3,17 @@ import { GUIDED_TOUR, getRoom } from '@itla/scene-config';
 import { dispatchExperienceAction } from '../three/experience-actions';
 import { onExperienceEvent, type ExperienceEvent } from '../three/experience-events';
 import { visitor } from '../three/navigation/visitor';
-import { useExperienceStore } from './experience-store';
+import { tourRoom, useExperienceStore } from './experience-store';
 
 const store = () => useExperienceStore.getState();
-/** What WalkControls does at the end of a journey. */
+/** What WalkControls and GuideDriver do at the end of a journey. */
 const walkToTheEnd = () => {
   const { travel, enterScene, arrive } = store();
   const [x, y, z] = travel.to.position;
   Object.assign(visitor, { x, y: y + 1.6, z });
   enterScene(travel.to.sceneId);
   arrive(travel.id);
+  store().guideArrived();
 };
 
 describe('experience store', () => {
@@ -34,8 +35,8 @@ describe('experience store', () => {
     }
     stop();
     expect(store()).toMatchObject({ tour: null, navigationMode: 'free' });
-    const stops = events.filter((e) => e.type === 'TOUR_STOP_REACHED').map((e) => e.stopId);
-    expect(stops).toEqual(GUIDED_TOUR.map((s) => s.id));
+    const stops = events.filter((e) => e.type === 'TOUR_STOP_REACHED').map((e) => e.roomId);
+    expect(stops).toEqual(GUIDED_TOUR.map((s) => s.roomId));
     expect(events.at(-1)).toEqual({ type: 'TOUR_ENDED', completed: true });
   });
 
@@ -44,9 +45,77 @@ describe('experience store', () => {
     walkToTheEnd();
     store().nextStop();
     store().interruptTravel();
-    expect(store()).toMatchObject({ travelling: false, tour: { stop: 1, status: 'paused' } });
+    expect(store()).toMatchObject({ travelling: false, tour: { index: 1, status: 'paused' } });
     store().resumeTour();
-    expect(store()).toMatchObject({ travelling: true, tour: { stop: 1, status: 'moving' } });
+    expect(store()).toMatchObject({ travelling: true, tour: { index: 1, status: 'moving' } });
+  });
+
+  it('a stop begins only when the visitor and the guide are both there', () => {
+    store().start('guided');
+    store().arrive(store().travel.id);
+    expect(store()).toMatchObject({ travelling: false, tour: { status: 'moving' } });
+    store().guideArrived();
+    expect(store().tour?.status).toBe('at-stop');
+    store().nextStop();
+    store().guideArrived();
+    expect(store().tour?.status).toBe('moving');
+    store().arrive(store().travel.id);
+    expect(store().tour?.status).toBe('at-stop');
+  });
+
+  it('a pause at a stop goes on at the same place, after a walk the visitor is led back', () => {
+    store().start('guided');
+    walkToTheEnd();
+    const { id } = store().travel;
+    store().pauseTour();
+    expect(store()).toMatchObject({ navigationMode: 'free', tour: { status: 'paused' } });
+    store().resumeTour();
+    expect(store()).toMatchObject({ travel: { id }, tour: { status: 'at-stop' } });
+    store().pauseTour();
+    visitor.x += 5;
+    store().resumeTour();
+    expect(store()).toMatchObject({ travelling: true, tour: { index: 0, status: 'moving' } });
+  });
+
+  it('goes back a stop, and leaves out the street for visitors who are upstairs', () => {
+    visitor.y = 5.4;
+    store().start('guided');
+    expect(store().tour?.index).toBe(1);
+    walkToTheEnd();
+    store().nextStop();
+    walkToTheEnd();
+    store().previousStop();
+    expect(tourRoom(store().tour!)).toBe(GUIDED_TOUR[1]!.roomId);
+  });
+
+  it('explains one room on request, or jumps to it in the middle of a tour', () => {
+    store().start('free');
+    store().explainRoom('google-room');
+    expect(store().tour).toMatchObject({ order: ['google-room'], single: true, status: 'moving' });
+    walkToTheEnd();
+    store().nextStop();
+    expect(store().tour).toBeNull();
+    store().startTour();
+    store().explainRoom('meta-room');
+    expect(store().tour).toMatchObject({ single: false, index: 10 });
+  });
+
+  it('moves nobody without a way unless the visitor wants it', () => {
+    store().start('guided');
+    const { travel } = store();
+    store().reportNoWay();
+    expect(store()).toMatchObject({ noWay: true, travelling: false, travel, tour: { status: 'paused' } });
+    store().goDirectly();
+    expect(store()).toMatchObject({ noWay: false, travel: { style: 'cut', to: travel.to } });
+    expect(store().tour?.status).toBe('moving');
+  });
+
+  it('uses the default language of the academy only until the visitor chooses one', () => {
+    store().setDefaultLocale('en');
+    expect(store().locale).toBe('en');
+    store().setLocale('uz');
+    store().setDefaultLocale('ru');
+    expect(store().locale).toBe('uz');
   });
 
   it('opens an object in reach at once and walks to one that is not', () => {
@@ -91,20 +160,23 @@ describe('experience store', () => {
 describe('assistant actions', () => {
   beforeEach(() => {
     store().reset();
+    Object.assign(visitor, { x: -5.6, y: 1.1, z: 22 });
     store().start('free');
   });
 
   it('move the visitor to rooms and objects', () => {
     expect(dispatchExperienceAction({ type: 'NAVIGATE_TO_ROOM', roomId: 'study-room' }).handled).toBe(true);
-    expect(store().travel.to.sceneId).toBe('study-room');
-    const focus = { type: 'FOCUS_OBJECT', sceneId: 'hall', objectId: 'scratch-room-door' } as const;
+    expect(store()).toMatchObject({ travel: { to: { sceneId: 'study-room' } }, tour: { single: true } });
+    expect(dispatchExperienceAction({ type: 'NAVIGATE_TO_ROOM', roomId: 'staircase' }).handled).toBe(true);
+    expect(store().travel.to.sceneId).toBe('staircase');
+    const focus = { type: 'FOCUS_OBJECT', sceneId: 'hall', objectId: 'academy-values' } as const;
     expect(dispatchExperienceAction(focus).handled).toBe(true);
-    expect(store().travel).toMatchObject({ to: { sceneId: 'hall' }, thenOpen: 'scratch-room-door' });
+    expect(store().travel).toMatchObject({ to: { sceneId: 'hall' }, thenOpen: 'academy-values' });
   });
 
   it('run the tour and lead back to reception', () => {
     expect(dispatchExperienceAction({ type: 'START_TOUR' }).handled).toBe(true);
-    expect(store().tour).toEqual({ stop: 0, status: 'moving' });
+    expect(store().tour).toMatchObject({ index: 0, status: 'moving' });
     expect(dispatchExperienceAction({ type: 'END_TOUR' }).handled).toBe(true);
     expect(store().tour).toBeNull();
     dispatchExperienceAction({ type: 'RETURN_TO_RECEPTION' });

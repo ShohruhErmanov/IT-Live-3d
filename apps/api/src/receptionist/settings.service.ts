@@ -6,12 +6,19 @@ import type {
   ReceptionistConfig,
   ReceptionistSettings,
 } from '@itla/shared-types';
-import { AI_ADAPTERS, type AiAdapters } from '../ai/ai.types';
+import { AI_ADAPTERS, type AiAdapters, type VoiceStyle } from '../ai/ai.types';
 import { providerChoice } from '../ai/create-adapters';
 import { UsageService } from '../ai/usage.service';
 import { ENV, type ApiEnv } from '../config/env';
 import { Database } from '../database/database.service';
 import { CONSENT_VERSION, consentText } from './consent';
+
+export const voiceStyle = (settings: ReceptionistSettings): VoiceStyle => ({
+  voiceId: settings.voiceId,
+  speed: settings.voiceSpeed,
+  // The middle is the standard of the provider.
+  ...(settings.voiceStability !== 0.5 && { stability: settings.voiceStability }),
+});
 
 @Injectable()
 export class SettingsService {
@@ -23,9 +30,20 @@ export class SettingsService {
   ) {}
 
   async get(): Promise<ReceptionistSettings> {
-    const row = await this.db.receptionistSettings.upsert({ where: { id: 1 }, create: {}, update: {} });
+    const table = this.db.receptionistSettings;
+    let row = await table.findUnique({ where: { id: 1 } });
+    if (!row) {
+      // Several requests can be the first ones; an upsert would let all but one of them fail.
+      await table.createMany({ data: [{ id: 1 }], skipDuplicates: true });
+      row = await table.findUniqueOrThrow({ where: { id: 1 } });
+    }
     const { id: _id, updatedAt: _updatedAt, locales, ...rest } = row;
-    return { ...rest, locales: locales as Locale[] };
+    return {
+      ...rest,
+      locales: locales as Locale[],
+      defaultLocale: rest.defaultLocale as Locale,
+      voiceStability: rest.voiceStability as ReceptionistSettings['voiceStability'],
+    };
   }
 
   async update(settings: ReceptionistSettings): Promise<ReceptionistSettings> {

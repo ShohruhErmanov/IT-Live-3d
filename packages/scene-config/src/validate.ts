@@ -170,12 +170,23 @@ export function validateRooms(
   }
 
   for (const stop of tour) {
-    schemaIssues(stop.id, TourStopSchema.safeParse(stop));
-    if (!roomIds.includes(stop.roomId)) report(stop.id, `tour stop in unknown room "${stop.roomId}"`);
-    for (const [locale, text] of Object.entries(stop.text)) {
-      const sentences = text.split(/[.!?](?:\s|$)/).filter(Boolean).length;
-      if (sentences > 3) report(stop.id, `${locale}: ${sentences} sentences, at most 3 allowed`);
+    schemaIssues(stop.roomId, TourStopSchema.safeParse(stop));
+    const room = rooms.find((candidate) => candidate.id === stop.roomId);
+    const scene = registry.find((candidate) => candidate.id === room?.sceneId);
+    if (!scene) {
+      report(stop.roomId, `tour stop in unknown room "${stop.roomId}"`);
+      continue;
+    }
+    if (!scene.entryPoints.some((e) => e.id === stop.entryPointId)) {
+      report(stop.roomId, `tour stop looks from missing entry point "${stop.entryPointId}"`);
+    }
+    for (const { pointAt } of stop.parts) {
+      if (pointAt && !scene.interactiveObjects.some((o) => o.id === pointAt && o.interaction)) {
+        report(stop.roomId, `tour stop points at missing object "${pointAt}"`);
+      }
     }
   }
+  const stops = tour.map((stop) => stop.roomId);
+  stops.filter((id, i) => stops.indexOf(id) !== i).forEach((id) => report(id, 'explained twice in the tour'));
   return issues;
 }

@@ -9,7 +9,7 @@ import type { AssistantAction, Locale } from '@itla/shared-types';
 import { AI_ADAPTERS, ProviderError, type AiAdapters } from '../ai/ai.types';
 import { UsageService } from '../ai/usage.service';
 import { Database } from '../database/database.service';
-import { SettingsService } from '../receptionist/settings.service';
+import { SettingsService, voiceStyle } from '../receptionist/settings.service';
 
 /** Speech in both directions. Recordings and spoken answers are passed through and never stored. */
 @Injectable()
@@ -40,9 +40,10 @@ export class VoiceService {
     const speech = (message?.actions as AssistantAction[] | undefined)?.find((a) => a.type === 'SPEAK');
     if (!speech) throw new NotFoundException('Answer not found');
     const text = speech.text.replace(/^• /gm, '');
+    const style = voiceStyle(await this.settings.get());
     return this.run(() =>
       this.usage.track('TEXT_TO_SPEECH', provider.id, async () => ({
-        value: await provider.synthesize(text, speech.locale),
+        value: await provider.synthesize(text, speech.locale, style),
         units: text.length,
       })),
     );

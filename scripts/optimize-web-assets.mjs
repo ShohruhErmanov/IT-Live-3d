@@ -27,25 +27,39 @@ import {
   prune,
   quantize,
   reorder,
+  simplifyPrimitive,
   weld,
 } from '@gltf-transform/functions';
-import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = join(root, 'blender', 'exports', 'rooms');
 const target = join(root, 'blender', 'exports', 'web');
 
-const MODULES = ['exterior', 'stairs', 'hall', 'study-room', 'kitchen', 'back-rooms'];
+const MODULES = [
+  'exterior',
+  'stairs',
+  'hall',
+  'study-room',
+  'kitchen',
+  'rooms-south',
+  'rooms-east',
+  'rooms-north',
+  'back-rooms',
+];
+/** `simplify`: share of the triangles of round and soft things (cushions, tubes, leaves) that phones get. */
 const TIERS = {
-  desktop: { textureScale: 1, lightmapScale: 1 },
-  mobile: { textureScale: 0.5, lightmapScale: 0.5 },
+  desktop: { textureScale: 1, lightmapScale: 1, simplify: null },
+  mobile: { textureScale: 0.5, lightmapScale: 0.5, simplify: { ratio: 0.4, error: 0.0006 } },
 };
+const SOFT = /Leather|Fabric|Tube|Chrome|Leaf|Plastic|Curtain|BlackSteel|Water|Column/;
 
 /**
- * Door leaves that the visitor walks through. The exports contain them closed and joined with the walls; here their
+ * Door leaves that people walk through. The exports contain them closed and joined with the walls; here their
  * triangles move into nodes of their own, so that the app can turn them around the hinge. Shape and light stay as they are.
- * `box` (glTF metres) encloses the leaf with its fittings but no other surface completely.
+ * `box` (glTF metres) encloses the leaf with its fittings but no other surface completely, `middle` is the middle of the doorway
+ * in plan. The leaves of the upper floor come from Blender (create_architecture.py, door_leaf).
  */
 const DOOR_LEAVES = [
   {
@@ -54,6 +68,7 @@ const DOOR_LEAVES = [
     module: 'exterior',
     box: { min: [-2.862, 0, 7.78], max: [-2.029, 2.165, 7.96] },
     hinge: [-2.86, 7.87],
+    middle: [-2.03, 7.87],
     openDeg: -90,
   },
   {
@@ -62,21 +77,14 @@ const DOOR_LEAVES = [
     module: 'exterior',
     box: { min: [-2.031, 0, 7.78], max: [-1.199, 2.165, 7.96] },
     hinge: [-1.2, 7.87],
+    middle: [-2.03, 7.87],
     openDeg: 90,
   },
-  {
-    id: 'kitchen-door',
-    node: 'DOOR_Kitchen',
-    module: 'hall',
-    box: { min: [-7.58, 3.8, -1.303], max: [-7.45, 5.93, -0.589] },
-    hinge: [-7.54, -0.595],
-    // Wider than a right angle, otherwise the leaf stands between the visitor and the counter.
-    openDeg: 115,
-  },
+  ...JSON.parse(await readFile(join(root, 'blender', 'exports', 'doors.json'), 'utf8')),
 ];
 
 /** Moves the triangles inside the box into a new node. */
-function separateDoorLeaf(document, { id, node: name, box, hinge, openDeg }) {
+function separateDoorLeaf(document, { id, node: name, box, hinge, middle, openDeg }) {
   const mesh = document.createMesh(name);
   for (const node of document.getRoot().listNodes()) {
     if (!node.getMesh() || node.getName().startsWith('DOOR_')) continue;
@@ -103,11 +111,22 @@ function separateDoorLeaf(document, { id, node: name, box, hinge, openDeg }) {
   const node = document
     .createNode(name)
     .setMesh(mesh)
-    .setExtras({ itla_door: id, itla_hinge: hinge, itla_open_deg: openDeg });
+    .setExtras({ itla_door: id, itla_hinge: hinge, itla_middle: middle, itla_open_deg: openDeg });
   document.getRoot().listScenes()[0].addChild(node);
 }
 
-await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
+function simplifySoftParts(document, options) {
+  for (const primitive of document
+    .getRoot()
+    .listMeshes()
+    .flatMap((mesh) => mesh.listPrimitives())) {
+    if (!SOFT.test(primitive.getMaterial()?.getName() ?? '')) continue;
+    simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ...options });
+    compactPrimitive(primitive);
+  }
+}
+
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
   'meshopt.decoder': MeshoptDecoder,
   'meshopt.encoder': MeshoptEncoder,
@@ -140,12 +159,12 @@ async function textureToWebp(name, bytes, scale) {
           fit: 'fill',
         });
   // Signs carry small lettering, normal maps show block artefacts as dents: both get a higher quality.
-  const quality = hasAlpha || /Sign|Brand|Banner|Hours|Pylon|WCDoor|Normal/.test(name) ? 92 : 84;
+  const quality = hasAlpha || /Sign|Brand|Banner|Values|Hours|Pylon|WCDoor|Normal/.test(name) ? 92 : 84;
   return resized.webp({ quality, alphaQuality: 100, effort: 5 }).toBuffer();
 }
 
 async function buildModule(id, tier) {
-  const { textureScale, lightmapScale } = TIERS[tier];
+  const { textureScale, lightmapScale, simplify } = TIERS[tier];
   const document = await io.read(join(source, `${id}.glb`));
   document.setLogger(new Logger(Verbosity.ERROR));
   document.createExtension(EXTTextureWebP).setRequired(true);
@@ -172,6 +191,7 @@ async function buildModule(id, tier) {
     flatten(),
     joinMeshes({ filter: (node) => !node.getName().startsWith('DOOR_') }),
     weld(),
+    (doc) => simplify && simplifySoftParts(doc, simplify),
     prune({ keepLeaves: true, keepAttributes: true, keepExtras: true }),
     reorder({ encoder: MeshoptEncoder, target: 'size' }),
     // The street module is 120 m long: 16 bits would move facade signs by up to 2 mm, so it keeps exact positions.
@@ -245,6 +265,7 @@ const sha256 = async (file) =>
 const written = new Map();
 const script = await readFile(fileURLToPath(import.meta.url));
 const manifest = { version: '', sources: {}, tiers: {} };
+manifest.sources['../doors.json'] = await sha256(join(source, '..', 'doors.json'));
 for (const id of MODULES) {
   for (const name of [`${id}.glb`, `${id}.lightmap.webp`]) {
     manifest.sources[name] = await sha256(join(source, name));

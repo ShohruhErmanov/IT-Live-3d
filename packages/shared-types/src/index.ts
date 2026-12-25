@@ -4,3 +4,4 @@ export * from './api.js';
 export * from './assistant-actions.js';
 export * from './receptionist.js';
 export * from './admin.js';
+export * from './tour.js';

@@ -108,7 +108,8 @@ describe('receptionist with a language model', () => {
       object,
       course: null,
     });
-    ai.answer = () => reply({ actions: [action('show_object', 'bookshelf'), action('say_goodbye')] });
+    ai.answer = () =>
+      reply({ actions: [action('show_object', 'study-room/bookshelf'), action('say_goodbye')] });
     const { actions } = await say('Kitoblar bormi? Xayr');
     expect(actions).toContainEqual({ type: 'FOCUS_OBJECT', sceneId: 'study-room', objectId: 'bookshelf' });
     expect(actions).toContainEqual({ type: 'PLAY_ANIMATION', animation: 'goodbye', loop: false });

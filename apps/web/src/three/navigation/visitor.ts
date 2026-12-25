@@ -14,4 +14,6 @@ export const visitor = {
   pitch: 0,
   velocityX: 0,
   velocityZ: 0,
+  /** Metres to the end of the way along which the visitor is led; null while they walk on their own. */
+  remaining: null as number | null,
 };

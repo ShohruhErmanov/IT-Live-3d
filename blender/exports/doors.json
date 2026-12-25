@@ -1,0 +1,210 @@
+[
+  {
+    "id": "apple-room-door",
+    "node": "DOOR_3",
+    "module": "hall",
+    "box": {
+      "min": [
+        7.76,
+        3.8,
+        2.305
+      ],
+      "max": [
+        8.62,
+        5.925,
+        2.435
+      ]
+    },
+    "hinge": [
+      8.62,
+      2.4
+    ],
+    "middle": [
+      8.19,
+      2.4
+    ],
+    "openDeg": 100
+  },
+  {
+    "id": "claude-room-door",
+    "node": "DOOR_2",
+    "module": "hall",
+    "box": {
+      "min": [
+        6.5,
+        3.8,
+        2.305
+      ],
+      "max": [
+        7.36,
+        5.925,
+        2.435
+      ]
+    },
+    "hinge": [
+      6.5,
+      2.4
+    ],
+    "middle": [
+      6.93,
+      2.4
+    ],
+    "openDeg": -100
+  },
+  {
+    "id": "google-room-door",
+    "node": "DOOR_10",
+    "module": "hall",
+    "box": {
+      "min": [
+        4.75,
+        3.8,
+        0.565
+      ],
+      "max": [
+        5.6,
+        5.925,
+        0.695
+      ]
+    },
+    "hinge": [
+      5.6,
+      0.6
+    ],
+    "middle": [
+      5.175,
+      0.6
+    ],
+    "openDeg": -100
+  },
+  {
+    "id": "microsoft-room-door",
+    "node": "DOOR_6",
+    "module": "hall",
+    "box": {
+      "min": [
+        12.405,
+        3.8,
+        -2.44
+      ],
+      "max": [
+        12.535,
+        5.925,
+        -1.64
+      ]
+    },
+    "hinge": [
+      12.5,
+      -2.44
+    ],
+    "middle": [
+      12.5,
+      -2.04
+    ],
+    "openDeg": 100
+  },
+  {
+    "id": "scratch-room-door",
+    "node": "DOOR_5",
+    "module": "hall",
+    "box": {
+      "min": [
+        12.405,
+        3.8,
+        -1.25
+      ],
+      "max": [
+        12.535,
+        5.925,
+        -0.32
+      ]
+    },
+    "hinge": [
+      12.5,
+      -0.32
+    ],
+    "middle": [
+      12.5,
+      -0.785
+    ],
+    "openDeg": -100
+  },
+  {
+    "id": "meta-room-door",
+    "node": "DOOR_9",
+    "module": "hall",
+    "box": {
+      "min": [
+        10.61,
+        3.8,
+        -6.435
+      ],
+      "max": [
+        11.46,
+        5.925,
+        -6.305
+      ]
+    },
+    "hinge": [
+      10.61,
+      -6.4
+    ],
+    "middle": [
+      11.035,
+      -6.4
+    ],
+    "openDeg": 100
+  },
+  {
+    "id": "director-room-door",
+    "node": "DOOR_7",
+    "module": "hall",
+    "box": {
+      "min": [
+        16.0,
+        3.8,
+        -6.435
+      ],
+      "max": [
+        16.85,
+        5.925,
+        -6.305
+      ]
+    },
+    "hinge": [
+      16.85,
+      -6.4
+    ],
+    "middle": [
+      16.425,
+      -6.4
+    ],
+    "openDeg": -100
+  },
+  {
+    "id": "kitchen-door",
+    "node": "DOOR_12",
+    "module": "hall",
+    "box": {
+      "min": [
+        1.075,
+        3.8,
+        0.93
+      ],
+      "max": [
+        1.205,
+        5.925,
+        1.8
+      ]
+    },
+    "hinge": [
+      1.11,
+      1.8
+    ],
+    "middle": [
+      1.11,
+      1.365
+    ],
+    "openDeg": 115
+  }
+]

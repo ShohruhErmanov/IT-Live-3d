@@ -692,29 +692,118 @@ def pointing(t):
     return turns, {"l": left, "r": ARMS["clasp"]}, STAND
 
 
-def walking(t):
-    phase = 2 * math.pi * t / 1.0
-    turns = spine(t, 1, lean=2)
-    turns["pelvis"] = (0, 2 * math.sin(phase), 5 * math.sin(phase))
-    turns["spine_03"] = (0.5, 0, -7 * math.sin(phase))
-    legs, arms = {}, {}
+#: One walking cycle: metres covered, part of the cycle a foot stands on the floor, and where it touches down ahead of the hip.
+#: `WALK_CLIP_SPEED` in packages/scene-config/src/character.ts repeats the first number; a test there measures the exported clip.
+STRIDE_M, STANCE, TOUCH_DOWN = 1.10, 0.62, 0.30
+#: Two treads of the staircase per cycle (plan.py: GOING, RISER).
+STAIR_STRIDE_M, STAIR_SLOPE = 0.56, 0.1652 / 0.28
+
+
+def gait(t, stride, lift, slope=0.0):
+    """
+    Legs of a step cycle of one second, solved backwards from the shoes: a shoe on the floor moves back at exactly the speed at
+    which the figure moves on, so it does not slide. Heel first, then flat, then over the ball of the foot.
+    On stairs the shoes keep to the line of the slope, which runs through the middle of every tread.
+    Returns the pelvis turns, the pitch angles of the legs and the height of the pelvis.
+    """
+    phase = 2 * math.pi * t
+    share = stride / STRIDE_M
+    turns = (1.5, 2 * math.sin(phase) * max(share, 0.6), 4 * math.sin(phase) * share)
+    x, y, z = (math.radians(v) for v in turns)
+    pelvis = Matrix.Rotation(z, 3, "Z") @ Matrix.Rotation(y, 3, "Y") @ Matrix.Rotation(x, 3, "X")
+
+    def ankle(u, foot, ball):
+        """Place of the ankle (forward, up) in front of its rest position, and the pitch of the foot, toes down positive."""
+        reach = ball.y - foot.y  # negative: the toes point to -Y
+        on_floor = min(u, STANCE)
+        pitch = -13 * share * (1 - ease(on_floor / 0.09)) + 38 * max(share, 0.35) * ease((on_floor - 0.36) / (STANCE - 0.36))
+        flat = TOUCH_DOWN * share - stride * on_floor
+        pivot = (-reach, 0.0) if pitch > 0 else (-0.045, 0.0)
+        c, k = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
+        forward, up = -pivot[0], foot.z - pivot[1]
+        return flat + pivot[0] + forward * c + up * k, pivot[1] - forward * k + up * c + flat * slope, pitch
+
+    poses, needed = {}, 0.0
     for side, sign in SIDES.items():
-        swing = math.sin(phase) * sign
-        lift = max(0.0, math.cos(phase) * sign)
-        legs[side] = {"thigh": 21 * swing + 9 * lift, "calf": 21 * swing - 6 - 38 * lift, "foot": -9 * swing + 14 * lift}
+        thigh, calf, foot, ball = (HEAD[f"{n}_{side}"] for n in ("thigh", "calf", "foot", "ball"))
+        u = (t - 0.25 * sign) % 1.0
+        f, up, pitch = ankle(u, foot, ball)
+        if u > STANCE:  # through the air, leaving and arriving with the speed of the floor
+            v = (u - STANCE) / (1 - STANCE)
+            f0, z0, p0 = ankle(STANCE, foot, ball)
+            f1, z1, p1 = ankle(0, foot, ball)
+            m = -stride * (1 - STANCE)
+            f = (2 * v**3 - 3 * v**2 + 1) * f0 + (v**3 - 2 * v**2 + v) * m + (3 * v**2 - 2 * v**3) * f1 + (v**3 - v**2) * m
+            # Up the stairs a foot has to be above the next tread before it gets there.
+            rising = ease(v * 1.5) if slope > 0 else ease(v * 2 - 0.9) if slope < 0 else ease(v)
+            up = z0 + (z1 - z0) * rising + lift * math.sin(math.pi * v) ** 2
+            pitch = p0 + (p1 - p0) * ease(v * 1.15)
+        hip = HEAD["pelvis"] + pelvis @ (thigh - HEAD["pelvis"])
+        # The stride is measured from the resting place of the ankle, which stands a little behind the hip.
+        forward = f + (hip.y - foot.y)
+        long, short = (calf - thigh).length * 0.9985, (foot - calf).length * 0.9999
+        poses[side] = (forward, up, pitch, hip.z, long, short)
+        limit = (long + short) * 0.9985
+        needed = max(needed, hip.z - up - math.sqrt(max(limit**2 - forward**2, 1e-6)))
+    drop = max(needed, 0.018)
+    legs = {}
+    for side, (forward, up, pitch, hip_z, long, short) in poses.items():
+        down = hip_z - drop - up
+        far = math.hypot(forward, down)
+        cosine = lambda a, b, c: math.acos(min(1, max(-1, (a * a + b * b - c * c) / (2 * a * b))))
+        line = math.degrees(math.atan2(forward, down))
+        thigh_pitch = line + math.degrees(cosine(long, far, short))
+        legs[side] = {"thigh": thigh_pitch, "calf": line - math.degrees(cosine(short, far, long)), "foot": pitch, "ball": min(0, pitch)}
+    return turns, legs, -drop
+
+
+def swinging_arms(phase, amount):
+    arms = {}
+    for side, sign in SIDES.items():
         upper, fore, hand, palm, curl = ARMS["rest"]
-        back = -swing * 0.33
+        back = -math.sin(phase) * sign * amount
         arms[side] = (
             vec(upper.x, upper.y - back, upper.z), vec(fore.x, fore.y - back * 1.2 - 0.06, fore.z),
             vec(hand.x, hand.y - back * 1.2, hand.z), palm, curl,
         )
-    return turns, arms, legs
+    return arms
+
+
+def walking(t):
+    phase = 2 * math.pi * t
+    pelvis, legs, height = gait(t, STRIDE_M, 0.055)
+    turns = spine(t, 1, lean=1)
+    turns["pelvis"] = pelvis
+    turns["spine_03"] = (0.5, 0, -6 * math.sin(phase))
+    return turns, swinging_arms(phase, 0.28), legs, height
+
+
+def climbing(t, slope=STAIR_SLOPE):
+    phase = 2 * math.pi * t
+    pelvis, legs, height = gait(t, STAIR_STRIDE_M, 0.07, slope)
+    turns = spine(t, 1, lean=5 if slope > 0 else 0)
+    turns["pelvis"] = pelvis
+    return turns, swinging_arms(phase, 0.14), legs, height
+
+
+def descending(t):
+    return climbing(t, -STAIR_SLOPE)
+
+
+def turning(t):
+    """Small steps on the spot, for turning around without a slide of the shoes."""
+    phase = 2 * math.pi * t
+    pelvis, legs, height = gait(t, 0.0, 0.05)
+    turns = spine(t, 1)
+    turns["pelvis"] = pelvis
+    return turns, swinging_arms(phase, 0.05), legs, height
 
 
 CLIPS = {
     "idle": (idle, 8), "listening": (listening, 6), "thinking": (thinking, 4), "talking": (talking, 6),
     "explaining": (explaining, 6), "waving": (waving, 2.4), "greeting": (greeting, 3.6), "goodbye": (goodbye, 3.2),
-    "pointing": (pointing, 2.7), "walking": (walking, 1),
+    "pointing": (pointing, 2.7), "walking": (walking, 1), "turning": (turning, 1),
+    "climbing": (climbing, 1), "descending": (descending, 1),
 }
 STEP = 2  # frames between keys; the exporter and the browser interpolate
 
@@ -724,9 +813,10 @@ def make_action(name, clip, seconds):
     action.use_fake_user = True
     rig.animation_data_create().action = action
     last = {}
-    frames = range(0, round(seconds * 30) + 1, STEP if name != "walking" else 1)
+    frames = range(0, round(seconds * 30) + 1, 1 if clip in (walking, climbing, descending, turning) else STEP)
     for frame in frames:
-        posed, basis = solve(*clip(frame / 30))
+        turns, arms, legs, *height = clip(frame / 30)
+        posed, basis = solve(turns, arms, legs)
         for bone, rotation in basis.items():
             pose = rig.pose.bones[bone]
             pose.rotation_mode = "QUATERNION"
@@ -736,7 +826,7 @@ def make_action(name, clip, seconds):
             pose.rotation_quaternion = rotation
             pose.keyframe_insert("rotation_quaternion", frame=frame)
         pelvis = rig.pose.bones["pelvis"]
-        pelvis.location = REST["pelvis"].transposed() @ Vector((0, 0, -feet_offset(posed)))
+        pelvis.location = REST["pelvis"].transposed() @ Vector((0, 0, height[0] if height else -feet_offset(posed)))
         pelvis.keyframe_insert("location", frame=frame)
     return action
 
@@ -810,7 +900,7 @@ def render_previews():
         bpy.ops.render.render(write_still=True)
 
     moments = {"idle": 1, "listening": 1.6, "thinking": 1, "talking": 1.4, "explaining": 1.2, "waving": 1.1,
-               "greeting": 2.8, "goodbye": 0.6, "pointing": 1.2, "walking": 0.25}
+               "greeting": 2.8, "goodbye": 0.6, "pointing": 1.2, "walking": 0.25, "turning": 0.4, "climbing": 0.1, "descending": 0.1}
     for name, second in moments.items():
         rig.animation_data.action = actions[name]
         scene.frame_set(round(second * 30))

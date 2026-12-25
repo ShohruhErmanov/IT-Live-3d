@@ -66,6 +66,10 @@ describe('roles', () => {
     aiEnabled: true,
     voiceEnabled: true,
     locales: ['uz', 'ru', 'en'],
+    defaultLocale: 'uz',
+    voiceId: '',
+    voiceSpeed: 1,
+    voiceStability: 0.5,
     extraInstructions: '',
     dailyAiTurns: 500,
   };

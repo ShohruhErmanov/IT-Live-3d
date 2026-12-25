@@ -47,7 +47,7 @@ GD = 0.10  # glazing sits this far behind the skirting face
 def glazed(name, wall, length, zone, doors=(), panels=1.25, solid=(), band=True, end_posts=(True, True), corners=(None, None)):
     """Glass partition with concrete upstand, frosted film, logo band and frameless doors.
 
-    doors: [(s_start, width, handle_side, sign, number)]; solid: [(s0, s1)] parts occupied by pillars/columns.
+    doors: [(s_start, width, handle_side, sign, number[, room id if the leaf opens in the browser])]; solid: [(s0, s1)] parts occupied by pillars/columns.
     corners: what happens at each end. "a" and "b" mark the two partitions that meet at an outer corner: their glass stops where
     the panes touch, and "b" leaves the corner block of upstand and beam to "a", so that no faces coincide.
     """
@@ -57,7 +57,7 @@ def glazed(name, wall, length, zone, doors=(), panels=1.25, solid=(), band=True,
 
     pane, upstand, beam, bar = ends(GD, GD), ends(0.0, 0.22), ends(0.0, 0.24), ends(GD - 0.03, GD + 0.03)
     arch, glas, brand = Mesh(), Mesh(), Mesh()
-    cuts = sorted([(s, s + w, "door", (h, sign, no)) for s, w, h, sign, no in doors] + [(a, b, "solid", None) for a, b in solid])
+    cuts = sorted([(s, s + w, "door", (h, sign, no)) for s, w, h, sign, no, *_ in doors] + [(a, b, "solid", None) for a, b in solid])
     spans, cur = [], 0.0
     for a, b, kind, info in cuts:
         if a - cur > 0.02:
@@ -109,6 +109,9 @@ def glazed(name, wall, length, zone, doors=(), panels=1.25, solid=(), band=True,
         elif on and not corner:
             q = min(max(s, 0.025), length - 0.025)
             wall.box(arch, (q - 0.025, q + 0.025), (GD - 0.03, GD + 0.03), (SKIRT, GLASS_H), BK)
+    for s, width, h, _, no, *room in doors:
+        if room:
+            door_leaf(room[0], no, wall, s, s + width, GD, h)
     arch.obj(f"GEO_{name}_Frame", "COL_Architecture", zone)
     glas.obj(f"GEO_{name}_Glass", "COL_Architecture", zone)
     if brand.f:
@@ -141,9 +144,9 @@ def glyph(ch, size, font, extrude=0.0):
 
 
 def number(m, wall, c, z, no):
-    """Small dark serif room number (photos 02, 06, 09)."""
+    """Small gold serif room number (v01/24, v03/6, v10/50)."""
     for f in glyph(no, 0.085, "georgiab.ttf"):
-        m.face([wall.p(c + x, GD - 0.006, z + y) for x, y, _ in f], BK, uvs=[(0, 0)] * len(f))
+        m.face([wall.p(c + x, GD - 0.006, z + y) for x, y, _ in f], "MAT_Sign_Gold", uvs=[(0, 0)] * len(f))
 
 
 def solid(name, a, b, zone, mat=WH, top=GLASS_H + 0.02, evidence="estimated", skirting=True, z0=0.0):
@@ -221,160 +224,225 @@ def leaf_carpet(m, origin, u, v, n, count, seed, size=1.0):
 
 
 # --------------------------------------------------------------------------- floors and ceilings
+RECTS = {  # floor and ceiling of every zone as (x0, y0, x1, y1); the tiles run through because their UVs are plan coordinates
+    "hall": [(X_LOBBY, ST_S, X_EBOX, Y_S), (X_LOBBY, Y_S, X_APPLE_E, Y_N), (X_APPLE_E, Y_PASSAGE[0], X_HALL_E, Y_N), (X_HALL_E, Y_PASSAGE[0], X_COWORK, Y_PASSAGE[1]),
+             (X_HALL_W, Y_N, X_HALL_E, Y_CORR), (X_RECESS, Y_VALUES, X_HALL_W, Y_NORTH), (X_HALL_W, Y_CORR, X_E, Y_NORTH), (X_DIR_GLASS, Y_NORTH, X_E, Y_NORTH + 0.60)],
+    "rooms-south": [(X_EBOX, Y_STREET, 7.56, Y_S), (7.56, Y_STREET, 13.14, Y_PASSAGE[0]), (7.56, Y_PASSAGE[0], X_APPLE_E, Y_S)],
+    "rooms-east": [(X_HALL_E, Y_PASSAGE[1], X_E, 1.45), (X_HALL_E, 1.45, X_E, Y_CORR)],
+    "rooms-north": [(4.60, Y_N, X_HALL_W - 0.06, 5.15), (X_META_W, Y_NORTH, 11.66, Y_ROOMS_N), (15.80, Y_NORTH, X_DIR_GLASS, Y_ROOMS_N), (X_DIR_GLASS, Y_NORTH + 0.60, X_E, Y_ROOMS_N)],
+    "back-rooms": [(X_LOBBY, Y_N, 4.60, 5.15), (11.66, Y_NORTH, 15.80, Y_ROOMS_N), (ST_W - 0.15, Y_UPPER_GLASS, X_EBOX + 0.1, Y_G)],
+    "study-room": [(X_COWORK, Y_STREET, X_E, -2.70)],
+}
+
+
 def slabs():
-    sx1, sy1 = east(STUDY["x0"], STUDY["y1"])  # plan corner of the study room next to the street and the light well
-    px0, px1 = east(STUB[1], 0)[0], east(STUB[0], 0)[0]  # passage in front of the study room
-    kx, cx = west(X_KITCHEN, 0)[0], west(X_CLAUDE_END, 0)[0]
-    nx, sc7, wn = X_EBOX - X_WEST, east(X_SCRATCH_7, 0)[0], ST_N + 0.15
-    c0, c1 = -Y_CORR7, -Y_SCRATCH_N  # narrow corridor
-    shared_hall = [(0, wn, X_EBOX, HALL_N), (X_EBOX, c0, nx, c1), (px0, -4.4, px1, c0), (cx, 0, 0, 1.55), (kx, -2.05, cx, 1.55)]
-    shared_back = [(X_EBOX, c1, nx, -SCRATCH_BACK), (kx, 1.55, 0, WEST[1] - Y_G), (cx, Y_CLAUDE, 0, 0), (X_EBOX + 0.1, Y_UPPER_GLASS, px0, c0), (ST_W - 0.15, Y_UPPER_GLASS, X_EBOX + 0.1, Y_G)]
-    tiles = {
-        "hall": [(ST_POST + 0.05, Y_G, X_EBOX, ST_S), (ST_E + 0.15, ST_S, X_EBOX, wn), *shared_hall],
-        "study-room": [(px1, sy1, sx1, c0)],
-        "back-rooms": shared_back,
-    }
-    for zone, rects in tiles.items():
-        m = Mesh()
-        for x0, y0, x1, y1 in rects:
+    for zone, rects in RECTS.items():
+        m, c = Mesh(), Mesh()
+        for x0, y0, x1, y1 in rects + ([(ST_POST + 0.05, Y_G, X_EBOX, ST_S)] if zone == "hall" else []):
             m.face([(x0, y0, F), (x1, y0, F), (x1, y1, F), (x0, y1, F)], FL)
         m.obj(f"GEO_Floor_{zone}", "COL_Architecture", zone)
+        for x0, y0, x1, y1 in rects + ([(ST_W, Y_G, X_EBOX, ST_S), (ST_W, ST_S, X_LOBBY, Y_S)] if zone == "hall" else []):
+            c.box((x0, y0, F + CEIL_H), (x1, y1, F + CEIL_H + 0.12), CG)
+        c.obj(f"GEO_Ceiling_{zone}", "COL_Architecture", zone)
     m = Mesh()
     m.box((ST_WI, Y_G, F - 0.02), (ST_POST + 0.05, ST_S, F), "MAT_Floor_BlackTile", "b")
     m.obj("GEO_Floor_BlackStrip", "COL_Architecture", "hall")
     k = KITCHEN
-    m = Mesh()
-    m.face([(k["x0"], k["y0"], F), (k["x1"], k["y0"], F), (k["x1"], k["y1"], F), (k["x0"], k["y1"], F)], "MAT_Floor_BlackTile")
+    m, c = Mesh(), Mesh()
+    m.face([(X_KITCHEN, k["y0"], F), (k["x1"], k["y0"], F), (k["x1"], k["y1"], F), (X_KITCHEN, k["y1"], F)], "MAT_Floor_BlackTile")
+    c.box((k["x0"], k["y0"], F + CEIL_H), (k["x1"], k["y1"], F + CEIL_H + 0.12), CG)
     with turned(WEST):
         m.obj("GEO_Floor_Kitchen", "COL_Architecture", "kitchen")
-    # structural slab under the upper floor, with the stair opening left free
+        c.obj("GEO_Ceiling_kitchen", "COL_Architecture", "kitchen")
+    # structural slab under the upper floor, with the stair opening and the light well left free
     m = Mesh()
-    for x0, y0, x1, y1 in ((FACADE_X[0], Y_UPPER_GLASS, ST_W, 0), (ST_W, Y_UPPER_GLASS, ST_WI, Y_G), (ST_WI, Y_UPPER_GLASS, FACADE_X[1], ST_S), (ST_E, ST_S, FACADE_X[1], 0), (ST_W, ST_N, ST_E, 0), (FACADE_X[0], 0, FACADE_X[1], Y_BACK)):
+    xe = LIGHTWELL[0]
+    for x0, y0, x1, y1 in ((FACADE_X[0], Y_UPPER_GLASS, ST_W, 0), (ST_W, Y_UPPER_GLASS, ST_WI, Y_G), (ST_WI, Y_UPPER_GLASS, xe, ST_S), (ST_E, ST_S, xe, 0), (ST_W, ST_N, ST_E, 0),
+                           (X_GAP, 0, X_META_W - 0.12, Y_BACK_W), (X_META_W - 0.12, 0, xe, Y_BACK)):
         m.box((x0 + 0.04, y0 + 0.04, F - 0.30), (x1 - 0.04, y1 - 0.04, F - 0.021), "MAT_Ceiling_Graphite")
     m.obj("GEO_Slab_Upper", "COL_Architecture", "exterior", "unseen")
-    # ceilings, one per zone so that modules stay independent
-    for zone, rects in {
-        "hall": [(ST_W, Y_G, X_EBOX, wn), *shared_hall],
-        "study-room": [(px1, sy1, sx1, c0)],
-        "kitchen": [(*west(k["x1"], k["y1"]), *west(X_KITCHEN, k["y0"]))],
-        "back-rooms": shared_back,
-    }.items():
-        m = Mesh()
-        for x0, y0, x1, y1 in rects:
-            m.box((x0, y0, F + CEIL_H), (x1, y1, F + CEIL_H + 0.12), CG)
-        m.obj(f"GEO_Ceiling_{zone}", "COL_Architecture", zone)
 
 
 # --------------------------------------------------------------------------- partitions
+def clad(name, wall, length, zone="hall", depth=0.12, evidence="estimated", joints=1.2, trims=(False, False)):
+    """White wall with beige panels up to 2.10 m and a concrete skirting (corridors and hall)."""
+    m = Mesh()
+    wall.box(m, (0, length), (0, depth), (0, GLASS_H + 0.02), WH)
+    wall.box(m, (0, length), (0, depth), (GLASS_H + 0.02, CEIL_H), CG)
+    wall.box(m, (0, length), (-0.03, 0), (0, SKIRT), SK)
+    beige_cladding(m, wall, 0.0, length, width=joints)
+    for s, on in zip((0.0, length), trims):
+        if on:
+            wall.box(m, (s - 0.012, s + 0.012), (-0.03, 0.02), (SKIRT, PANEL_H + 0.012), BK)
+    return m.obj(f"GEO_{name}", "COL_Architecture", zone, evidence)
+
+
+def holed(m, w, length, openings=(), t=0.18, top=CEIL_H):
+    """White wall with openings [(s0, s1, z0, z1)], skirting included."""
+    cur = 0.0
+    for a, b, za, zb in sorted(openings):
+        if a > cur:
+            w.box(m, (cur, a), (0, t), (0, GLASS_H + 0.02), WH)
+            w.box(m, (cur, a), (-0.012, 0), (0, 0.2), SK)
+        w.box(m, (a, b), (0, t), (zb, GLASS_H + 0.02), WH)
+        if za:
+            w.box(m, (a, b), (0, t), (0, za), WH)
+            w.box(m, (a, b), (-0.012, 0), (0, 0.2), SK)
+        cur = b
+    if length > cur:
+        w.box(m, (cur, length), (0, t), (0, GLASS_H + 0.02), WH)
+        w.box(m, (cur, length), (-0.012, 0), (0, 0.2), SK)
+    w.box(m, (0, length), (0, t), (GLASS_H + 0.02, top), CG)
+
+
+def timber_window(name, w, a, b, za, zb, zone, sill=True, d=0.08, sashes=2):
+    """Red-brown window with two sashes and a timber sill, set into the wall."""
+    m, wd = Mesh(), "MAT_Wood_DarkFrame"
+    mid = [a + (b - a) * i / sashes for i in range(1, sashes)]
+    for s0, s1, z0, z1 in ((a, b, za, za + 0.05), (a, b, zb - 0.05, zb), (a, a + 0.05, za, zb), (b - 0.05, b, za, zb), *((c - 0.035, c + 0.035, za, zb) for c in mid)):
+        w.box(m, (s0, s1), (d, d + 0.07), (z0, z1), wd)
+    edges = [a + 0.05, *(x for c in mid for x in (c - 0.035, c + 0.035)), b - 0.05]
+    for s0, s1 in zip(edges[::2], edges[1::2]):
+        for p, q, z0, z1 in ((s0, s1, za + 0.05, za + 0.11), (s0, s1, zb - 0.11, zb - 0.05), (s0, s0 + 0.055, za + 0.05, zb - 0.05), (s1 - 0.055, s1, za + 0.05, zb - 0.05)):
+            w.box(m, (p, q), (d - 0.01, d + 0.05), (z0, z1), wd)
+        w.sheet(m, (s0 + 0.055, s1 - 0.055), d + 0.02, (za + 0.11, zb - 0.11), GC)
+    if mid:
+        w.box(m, (mid[0] + 0.05, mid[0] + 0.07), (d - 0.045, d - 0.01), ((za + zb) / 2 - 0.10, (za + zb) / 2 + 0.02), "MAT_Metal_BlackSteel")
+    if sill:
+        w.box(m, (a - 0.06, b + 0.06), (-0.12, d), (za - 0.045, za), wd)
+    m.obj(name, "COL_Architecture", zone)
+
+
+def backdrop(name, w, a, b, zone, d=1.40):
+    """Plain surface outside a window: what lies there was not filmed."""
+    m = Mesh()
+    w.box(m, (a - 1.6, b + 1.6), (d, d + 0.05), (-0.3, 3.7), WH)
+    m.obj(f"GEO_{name}_Backdrop", "COL_Architecture", zone, "unseen")
+
+
 def partitions():
-    # south front of the hall: HR (1) and reception (0), photos 06 / 09, viewer looks south
-    w = Wall("x", Y_G, X_EBOX, "n")
-    L = X_EBOX - ST_W
+    # south front of the lobby: HR (1) and reception (0), photos 06 / 09, viewer looks south
     c0, c1 = X_EBOX - HR_COL[1], X_EBOX - HR_COL[0]
-    glazed("RoomFront_South", w, L, "hall", doors=[(0.40, 0.77, "r", "MAT_Sign_HR", "1"), (X_EBOX - 0.37, 0.79, "l", "MAT_Sign_Reception", "0")], solid=[(c0, c1)])
+    glazed("RoomFront_South", Wall("x", Y_G, X_EBOX, "n"), X_EBOX - ST_W, "hall", doors=[(0.40, 0.77, "r", "MAT_Sign_HR", "1"), (X_EBOX - 0.37, 0.79, "l", "MAT_Sign_Reception", "0")], solid=[(c0, c1)])
     m = Mesh()
     m.box((HR_COL[0], Y_G - 0.25, F + 0.23), (HR_COL[1], Y_G + 0.06, F + CEIL_H), "MAT_Column_Slate")
     m.box((HR_COL[0] - 0.02, Y_G - 0.25, F + 0.23), (HR_COL[1] + 0.02, Y_G + 0.085, F + 0.47), "MAT_Column_Slate")
     m.box((HR_COL[0] - 0.02, Y_G - 0.2, F), (HR_COL[1] + 0.02, Y_G, F + 0.23), SK)
     m.obj("GEO_Column_HR", "COL_Architecture", "hall")
-    # small glass room between the hall and the passage to the study room; its left edge in photo 06
-    glazed("SouthEastBox_West", Wall("y", X_EBOX, -Y_CORR7, "w"), -Y_CORR7 - Y_G, "hall", end_posts=(False, True), corners=("a", None))
-    # hall side of the Claude room block and north end of the hall: not photographed
-    glazed("ClaudeRoom_HallSide", Wall("y", 0.0, Y_CLAUDE, "e"), -Y_CLAUDE, "hall", corners=(None, "a"))
+
+    # lobby: glass of the Claude room in the east (v08/0-13), panelled wall beside the stairs in the west
+    glazed("Claude_Lobby", Wall("y", X_EBOX, Y_S, "w"), Y_S - Y_G, "hall", corners=("a", None))
+    clad("Lobby_WestWall", Wall("y", X_LOBBY, ST_S, "e"), Y_S - ST_S, joints=0.8, trims=(True, False))
+    clad("Lobby_StairReturn", Wall("x", ST_S, ST_E + 0.17, "s"), X_LOBBY - ST_E - 0.17, evidence="unseen")
+
+    # main corridor, south side: Apple (3) and Claude (2) with the doors side by side (v08/13, v01/32)
+    s = lambda x: X_APPLE_E - x
+    glazed("Corridor_South", Wall("x", Y_S, X_APPLE_E, "n"), X_APPLE_E - X_EBOX, "hall", corners=("a", "b"), solid=[(s(7.76), s(7.36))],
+           doors=[(s(DOOR_APPLE[1]), 0.86, "r", "MAT_Sign_Apple", "3", "apple-room"), (s(DOOR_CLAUDE[1]), 0.86, "l", "MAT_Sign_Claude", "2", "claude-room")])
+    pillar("Pillar_Claude_Apple", 7.36, Y_S - 0.22, 7.76, Y_S + 0.30, "hall")
+    # passage to the co-working space (v05/60-71, v10/57)
+    glazed("Apple_Passage", Wall("y", X_APPLE_E, Y_PASSAGE[0], "e"), Y_S - Y_PASSAGE[0], "hall", corners=(None, "b"), end_posts=(False, True))
+    glazed("Apple_Recess", Wall("x", Y_PASSAGE[0], X_COWORK - WALL, "n"), X_COWORK - WALL - X_APPLE_E + GD, "hall", end_posts=(True, False))
+    glazed("Scratch_Passage", Wall("x", Y_PASSAGE[1], X_HALL_E, "s"), X_COWORK - WALL - X_HALL_E, "hall", corners=("b", None))
+
+    # main corridor, north side: OpenAI (11) and Google (10), v03/0-18
+    x0 = X_LOBBY + WALL
+    glazed("Corridor_North", Wall("x", Y_N, x0, "s"), X_HALL_W - WALL - x0, "hall", solid=[(4.40 - x0, 4.75 - x0)],
+           doors=[(DOOR_OPENAI[0] - x0, 0.85, "r", "MAT_Sign_OpenAI", "11"), (DOOR_GOOGLE[0] - x0, 0.85, "l", "MAT_Sign_Google", "10", "google-room")])
+    pillar("Pillar_OpenAI_Google", 4.40, Y_N - 0.03, 4.75, Y_N + 0.22, "hall", moss=(4.575, Y_N - 0.03, 2.33, 0, -1))
+
+    # hall, west side: wall with the values, recess behind it (v01/20, v10/28-47)
+    clad("Hall_ValuesWall", Wall("y", X_HALL_W, Y_N, "e"), Y_VALUES - Y_N, trims=(True, True))
     m = Mesh()
-    w = Wall("x", HALL_N, 0.0, "s")
-    w.box(m, (0, X_EBOX + 0.12), (0, 0.12), (0, GLASS_H + 0.02), WH)
-    w.box(m, (0, X_EBOX + 0.12), (0, 0.12), (GLASS_H + 0.02, CEIL_H), CG)
-    w.box(m, (0, X_EBOX), (-0.03, 0), (0, SKIRT), SK)
-    beige_cladding(m, w, 0.0, X_EBOX)
-    m.obj("GEO_Hall_NorthEnd", "COL_Architecture", "hall", "unseen")
-    with turned(EAST):
-        east_partitions()
-    with turned(WEST):
-        west_partitions()
-
-
-def east_partitions():
-    """Scratch room (5), room 7, narrow corridor and passage to the study room, in the EAST frame."""
-    # Scratch room (5) front and its return into the narrow corridor, photos 02 / 04 / 05
-    glazed("ScratchRoom_East", Wall("y", 0.0, -1.98, "e"), 1.98 + Y_SCRATCH_N, "hall", doors=[(0.03, 0.84, "l", "MAT_Sign_Scratch", "5")], end_posts=(True, False), corners=(None, "a"))
-    pillar("Pillar_Scratch", -0.12, -2.34, 0.14, -2.01, "hall", moss=(0.14, -2.12, 2.42, 1, 0))
-    glazed("Corridor7_South", Wall("x", Y_SCRATCH_N, 0.0, "n"), -X_WEST, "hall", doors=[(-X_SCRATCH_7 + 0.02, 0.72, "l", None, "7")], solid=[(-X_SCRATCH_7 - 0.26, -X_SCRATCH_7)], corners=("b", None))
-    pillar("Pillar_Room7", X_SCRATCH_7, Y_SCRATCH_N - 0.2, X_SCRATCH_7 + 0.26, Y_SCRATCH_N + 0.03, "hall", moss=(X_SCRATCH_7 + 0.13, Y_SCRATCH_N + 0.03, 2.35, 0, 1))
-    solid("Hall_EastWall", (-0.12, -HALL_N), (0.0, -2.34), "hall", evidence="unseen")
-    # small room seen across the passage (photo 04) and its side seen from the study room (photo 17)
-    glazed("NorthRooms_South", Wall("x", Y_CORR7, STUB[1], "s"), -STUB[1], "hall", end_posts=(False, False), corners=("a", "b"))
-    glazed("NorthRooms_West", Wall("y", STUB[1], 4.4, "w"), 4.4 - Y_CORR7, "hall", end_posts=(True, False), corners=(None, "b"))
+    w = Wall("x", Y_N, X_HALL_W - WALL, "s")
+    beige_cladding(m, w, 0, WALL, z0=0.0)
+    w.box(m, (0, WALL), (-0.018, 0), (PANEL_H, GLASS_H + 0.02), WH)
+    m.obj("GEO_Hall_ValuesWall_End", "COL_Architecture", "hall")
+    clad("Recess_South", Wall("x", Y_VALUES, X_HALL_W, "n"), X_HALL_W - X_RECESS, depth=0.03)
+    clad("Recess_West", Wall("y", X_RECESS, Y_VALUES, "e"), Y_NORTH - Y_VALUES + 0.10)
     m = Mesh()
-    m.box((STUB[0], 4.4, F), (STUB[1], 4.52, F + GLASS_H), WH)
-    m.box((STUB[0], 4.4, F + GLASS_H), (STUB[1], 4.52, F + CEIL_H), CG)
-    m.obj("GEO_Passage_End", "COL_Architecture", "hall", "unseen")
+    w = Wall("y", X_RECESS, Y_VALUES, "e")
+    w.box(m, (0, 1.0), (-0.03, -0.018), (1.12, 1.135), "MAT_Metal_Chrome")  # ledge under the monitor
+    m.obj("GEO_Recess_Ledge", "COL_Architecture", "hall")
 
-    # narrow corridor: beige panelled wall of the study room and dark timber door at the end (photos 03 / 07)
+    # hall, east side: Microsoft (6) and Scratch (5), v01/23-30, v10/50-57
+    s = lambda y: Y_CORR - y
+    glazed("Hall_East", Wall("y", X_HALL_E, Y_CORR, "w"), Y_CORR - Y_PASSAGE[1], "hall", corners=("a", "a"), solid=[(s(1.64), s(1.25))],
+           doors=[(s(DOOR_MICROSOFT[1]), 0.80, "r", "MAT_Sign_Microsoft", "6", "microsoft-room"), (s(DOOR_SCRATCH[1]), 0.93, "l", "MAT_Sign_Scratch", "5", "scratch-room")])
+    pillar("Pillar_Microsoft_Scratch", X_HALL_E - 0.05, 1.25, X_HALL_E + 0.22, 1.64, "hall", moss=(X_HALL_E - 0.05, 1.445, 2.33, -1, 0))
+
+    # north side: Meta (9), room 8 and Director (7), v10/0-30, v04/0-12, photo 07
+    s = lambda x: x - X_RECESS
+    glazed("Hall_North", Wall("x", Y_NORTH, X_RECESS, "s"), X_DIR_GLASS - X_RECESS, "hall", corners=(None, "a"), solid=[(s(11.46), s(11.85)), (s(15.60), s(16.00))],
+           doors=[(s(DOOR_META[0]), 0.85, "r", "MAT_Sign_Meta", "9", "meta-room"), (s(DOOR_8[0]), 0.89, "l", None, "8"), (s(DOOR_DIRECTOR[0]), 0.85, "l", "MAT_Sign_Director", "7", "director-room")])
+    pillar("Pillar_Meta_8", 11.46, Y_NORTH - 0.03, 11.85, Y_NORTH + 0.22, "hall", moss=(11.655, Y_NORTH - 0.03, 2.33, 0, -1))
+    pillar("Pillar_8_Director", 15.60, Y_NORTH - 0.03, 16.00, Y_NORTH + 0.22, "hall", moss=(15.80, Y_NORTH - 0.03, 2.33, 0, -1))
+    glazed("Director_Return", Wall("y", X_DIR_GLASS, Y_NORTH, "e"), 0.60 + GD, "hall", corners=("b", None), end_posts=(False, True))
+    glazed("Director_Nook", Wall("x", Y_NORTH + 0.60, X_DIR_GLASS, "s"), X_E - X_DIR_GLASS, "hall")
+    # narrow corridor: Microsoft glass, beige panels, timber window and door at the end
+    glazed("Microsoft_Corridor", Wall("x", Y_CORR, X_HALL_E + 1.0, "n"), 1.0, "hall", corners=(None, "b"))
+    clad("Corridor_SouthPanels", Wall("x", Y_CORR, X_E, "n"), X_E - X_HALL_E - 1.0, depth=0.15, trims=(False, True))
+    w = Wall("y", X_E, Y_NORTH + 0.60, "w")
     m = Mesh()
-    w = Wall("x", Y_CORR7, X_WEST, "s")
-    n = STUB[0] - X_WEST
-    w.box(m, (0, n), (0, 0.14), (0, GLASS_H + 0.02), WH)
-    w.box(m, (0, n), (0, 0.14), (GLASS_H + 0.02, CEIL_H), CG)
-    w.box(m, (0, n), (-0.03, 0), (0, SKIRT), SK)
-    beige_cladding(m, w, 0.0, n - 0.02)
-    w.box(m, (n - 0.35, n - 0.33), (-0.025, 0), (SKIRT, PANEL_H), BK)
-    w.box(m, (n - 0.02, n + 0.01), (-0.03, 0.15), (SKIRT, PANEL_H), BK)
-    m.obj("GEO_Corridor7_PanelWall", "COL_Architecture", "hall")
-    m = Mesh()
-    w = Wall("y", X_WEST, Y_SCRATCH_N, "e")
-    n = Y_CORR7 - Y_SCRATCH_N
-    w.box(m, (0, n), (0, 0.15), (2.40, GLASS_H + 0.02), WH)
-    w.box(m, (0, n), (0, 0.15), (GLASS_H + 0.02, CEIL_H), CG)
-    w.box(m, (n - 0.14, n), (0, 0.15), (0, 2.40), BP)
-    m.obj("GEO_Corridor7_EndWall", "COL_Architecture", "hall")
-    timber_door("GEO_Corridor7_TimberDoor", w, 0.0, n - 0.14, 2.40, "hall", side=0.16)
+    holed(m, w, 1.70, [(0.04, 0.72, 0.92, 2.42), (0.72, 1.56, 0.0, 2.42)])
+    m.obj("GEO_Corridor_EndWall", "COL_Architecture", "hall")
+    timber_window("GEO_Corridor_TimberWindow", w, 0.04, 0.72, 0.92, 2.42, "hall", sashes=1)
+    timber_door("GEO_Corridor_TimberDoor", w, 0.72, 1.56, 2.42, "hall", d=0.06)
+    backdrop("Corridor", w, 0.1, 1.5, "hall", d=1.38)
+    kitchen_front()
 
 
-def west_partitions():
-    """Kitchen corridor with the Claude room (2), kitchen front and WC recess, in the WEST frame."""
-    glazed("KitchenBox_HallSide", Wall("y", X_EBOX, 0.0, "w"), HALL_N - WEST[1], "hall", corners=("a", None))
-    e = X_KITCHEN - 0.3
-    glazed("KitchenBox_Corridor", Wall("x", 0.0, e, "n"), e - X_EBOX, "hall", doors=[(e - 8.08, 0.80, "r", None, None), (e - 6.98, 0.80, "l", None, None)], solid=[(e - 7.24, e - 7.02)], corners=(None, "b"))
-    pillar("Pillar_KitchenBox", 7.02, -0.18, 7.24, 0.03, "hall", moss=(7.13, 0.03, 2.33, 0, 1))
-    # opposite side: glass up to the column, then the Claude room (2)
-    glazed("ClaudeBox_South", Wall("x", 1.55, X_EBOX, "s"), X_COL2[0] - X_EBOX, "hall", corners=("b", None))
-    pillar("Column_Claude", X_COL2[0], 1.35, X_COL2[1], 1.80, "hall")
-    glazed("ClaudeRoom_South", Wall("x", 1.55, X_COL2[1], "s"), X_CLAUDE_END - X_COL2[1], "hall", doors=[(0.02, 0.70, "l", "MAT_Sign_Claude", "2")])
-
-    # kitchen end of the corridor (photo 01)
-    m = Mesh()
-    w = Wall("y", X_KITCHEN, 1.32, "w")
-    y1 = 3.6
-    for a, b in ((-(y1 - 1.32), 0.0), (1.12, 1.32 + 0.0)):
-        w.box(m, (a, b), (0, 0.12), (0, GLASS_H + 0.02), WH)
-        w.box(m, (a, b), (-0.03, 0), (0, SKIRT), SK)
-        beige_cladding(m, w, a, b)
-    w.box(m, (-(y1 - 1.32), 1.32), (0, 0.12), (GLASS_H + 0.02, CEIL_H), CG)
-    for a, b in ((-0.0, 0.05), (1.07, 1.12)):
-        w.box(m, (a, b), (-0.02, 0.12), (0, GLASS_H), BK)
-    w.box(m, (0, 1.12), (-0.02, 0.12), (GLASS_H - 0.05, GLASS_H), BK)
+def kitchen_front():
+    """West end of the main corridor (photo 01, v03/18-24, v10/61): fixed pane on the left, door hinged beside it."""
+    y0, y1 = Y_S, Y_N
+    w, L = Wall("y", X_LOBBY, y0, "e"), y1 - y0
+    a, h0, h1 = 0.27, 0.50, 1.37
+    m, g, h, b = Mesh(), Mesh(), Mesh(), Mesh()
+    for s0, s1 in ((0.0, a - 0.05), (h1 + 0.05, L)):
+        w.box(m, (s0, s1), (0, 0.12), (0, GLASS_H + 0.02), WH)
+        w.box(m, (s0, s1), (-0.03, 0), (0, SKIRT), SK)
+        beige_cladding(m, w, s0, s1)
+    w.box(m, (0, L), (0, 0.12), (GLASS_H + 0.02, CEIL_H), CG)
+    for s0, s1 in ((a - 0.05, a), (h1, h1 + 0.05)):
+        w.box(m, (s0, s1), (-0.02, 0.12), (0, GLASS_H + 0.02), BK)
+    w.box(m, (a, h1), (-0.02, 0.12), (GLASS_H - 0.05, GLASS_H + 0.02), BK)
     m.obj("GEO_KitchenFront_Wall", "COL_Architecture", "hall")
-    g, h, b = Mesh(), Mesh(), Mesh()
-    w.sheet(g, (0.05, 0.36), 0.05, (0.01, DOOR_H), GF)
-    w.sheet(g, (0.05, 0.36), 0.05, (DOOR_H, GLASS_H - 0.05), GC)
-    w.sheet(g, (0.37, 1.07), 0.05, (0.01, DOOR_H), GF)
-    w.sheet(g, (0.37, 1.07), 0.05, (DOOR_H + 0.01, GLASS_H - 0.05), GC)
-    w.box(g, (0.361, 0.369), (0.044, 0.056), (0, GLASS_H - 0.05), GE)
+    w.sheet(g, (a, h0), 0.05, (0.01, DOOR_H), GF)
+    w.sheet(g, (a, h0), 0.05, (DOOR_H, GLASS_H - 0.05), GC)
+    w.sheet(g, (h0 + 0.01, h1), 0.05, (0.01, DOOR_H), GF)
+    w.sheet(g, (h0 + 0.01, h1), 0.05, (DOOR_H + 0.01, GLASS_H - 0.05), GC)
+    w.box(g, (h0 + 0.001, h0 + 0.009), (0.044, 0.056), (0, GLASS_H - 0.05), GE)
     for z0, z1 in ((DOOR_H - 0.06, DOOR_H + 0.05), (0.005, 0.06)):
-        w.box(h, (0.36, 0.53), (0.028, 0.072), (z0, z1), CH)
-    w.box(h, (0.90, 1.06), (0.028, 0.072), (0.005, 0.06), CH)
-    h.tube([w.p(0.98, -0.015, 0.80), w.p(0.98, -0.015, 1.42)], 0.016, CH, 12)
+        w.box(h, (h0, h0 + 0.17), (0.028, 0.072), (z0, z1), CH)
+    w.box(h, (h1 - 0.17, h1 - 0.01), (0.028, 0.072), (0.005, 0.06), CH)
+    x = h1 - 0.09
+    h.tube([w.p(x, -0.015, 0.80), w.p(x, -0.015, 1.42)], 0.016, CH, 12)
     for z in (0.92, 1.30):
-        h.tube([w.p(0.98, -0.015, z), w.p(0.98, 0.05, z)], 0.009, CH, 8)
-    b.decal(w.p(0.52, 0.044, 1.52), w.right(), 0.36, 0.12, "MAT_Sign_Kitchen")
-    b.decal(w.p(0.11, 0.044, 1.45), w.right(), 0.19, 0.10, "MAT_Sign_WCArrow")
+        h.tube([w.p(x, -0.015, z), w.p(x, 0.05, z)], 0.009, CH, 8)
+    c = (h0 + h1) / 2
+    b.decal(w.p(c - 0.18, 0.044, 1.52), w.right(), 0.36, 0.12, "MAT_Sign_Kitchen")
+    b.decal(w.p(a + 0.02, 0.044, 1.45), w.right(), 0.19, 0.10, "MAT_Sign_ExitArrow")
+    for f in glyph("12", 0.085, "georgiab.ttf"):
+        b.face([w.p(c + p, 0.043, 1.88 + q) for p, q, _ in f], "MAT_Sign_Gold", uvs=[(0, 0)] * len(f))
     g.obj("GEO_KitchenFront_Glass", "COL_Architecture", "hall")
     h.obj("GEO_KitchenFront_Hardware", "COL_Architecture", "hall")
     b.obj("GEO_KitchenFront_Signs", "COL_Branding", "hall")
-    solid("WcRecess_West", (X_CLAUDE_END, 1.57), (X_CLAUDE_END + 0.12, 3.6), "hall", evidence="unseen")
-    solid("WcRecess_North", (X_CLAUDE_END, 3.6), (X_KITCHEN + 0.12, 3.72), "hall", evidence="unseen")
-    solid("Corridor_EastReturn", (X_KITCHEN - 0.3, -0.18), (X_KITCHEN + 0.12, 0.0), "hall", mat=WH)
+    door_leaf("kitchen", "12", w, h0, h1, 0.05, "r", 115)
+
+
+DOORS = []  # leaves that open in the browser; export_glb.py writes them to doors.json
+
+
+def door_leaf(room, number, wall, a, b, depth, handle, open_deg=100):
+    """Notes the box, the hinge and the turn into the room of a glass door leaf (glTF axes: x, z = -y)."""
+    p, q = wall.p(a, depth - 0.095, 0.0), wall.p(b, depth + 0.035, DOOR_H + 0.055)
+    lo, hi = [min(u, v) for u, v in zip(p, q)], [max(u, v) for u, v in zip(p, q)]
+    hinge, pull = (b, a) if handle == "l" else (a, b)
+    h, e, i = wall.p(hinge, depth, 0), wall.p(pull, depth, 0), wall.p(hinge, depth + 1, 0)
+    turn_ = (e[0] - h[0]) * (i[1] - h[1]) - (e[1] - h[1]) * (i[0] - h[0])
+    r = lambda v: round(v, 4)
+    DOORS.append(dict(id=f"{room}-door", node=f"DOOR_{number}", module="hall", box=dict(min=[r(lo[0]), r(lo[2]), r(-hi[1])], max=[r(hi[0]), r(hi[2]), r(-lo[1])]),
+                      hinge=[r(h[0]), r(-h[1])], middle=[r((h[0] + e[0]) / 2), r(-(h[1] + e[1]) / 2)], openDeg=open_deg if turn_ > 0 else -open_deg))
 
 
 def timber_door(name, w, s0, s1, h, zone, side=0.0, d=0.03):
@@ -403,23 +471,105 @@ def timber_door(name, w, s0, s1, h, zone, side=0.0, d=0.03):
 
 
 def back_rooms():
-    """Rooms behind the glass whose interiors were not photographed: only plain volumes, no furniture."""
+    """Rooms behind the glass whose interiors were not filmed (0, 1, 8, 11): only plain volumes, no furniture."""
     z, u = "back-rooms", "unseen"
     solid("Div_Reception_HR", (HR_COL[0] + 0.12, Y_UPPER_GLASS + 0.1), (HR_COL[1] - 0.12, Y_G - 0.25), z)
-    solid("Div_HR_East", (X_EBOX + 0.02, Y_UPPER_GLASS + 0.1), (X_EBOX + 0.14, Y_G), z)
     solid("Reception_West", (ST_W - 0.15, Y_UPPER_GLASS + 0.1), (ST_W, Y_G - 0.02), z, evidence=u)
-    solid("Claude_Back", (west(X_CLAUDE_END + 0.12, 0)[0], ST_N + 0.15), (-0.01, Y_CLAUDE), z, evidence=u)
-    with turned(EAST):
-        solid("Div_Scratch_7", (X_SCRATCH_7 - 0.06, SCRATCH_BACK), (X_SCRATCH_7 + 0.06, Y_SCRATCH_N - 0.24), z, evidence=u)
-        solid("Scratch_Back", (X_WEST - 0.15, SCRATCH_BACK - 0.12), (-0.13, SCRATCH_BACK), z, evidence=u)
-        solid("West_Room7", (X_WEST - 0.15, SCRATCH_BACK), (X_WEST, Y_SCRATCH_N), z, evidence=u)
-        solid("NorthRooms_StudySide", (STUB[1] - 0.02, 4.52), (STUB[1] + 0.10, -Y_UPPER_GLASS - 0.1), z, evidence=u)
-    with turned(WEST):
-        solid("KitchenBox_Back", (X_EBOX + 0.02, Y_G - 0.12), (X_KITCHEN, Y_G), z, evidence=u)
-        solid("KitchenBox_Div", (7.06, Y_G), (7.18, -0.2), z, evidence=u)
-        solid("KitchenBox_Side", (X_KITCHEN - 0.12, Y_G), (X_KITCHEN, -0.2), z, evidence=u)
-        solid("KitchenBox_HallWall", (X_EBOX, Y_G), (X_EBOX + 0.12, WEST[1] - HALL_N - 0.12), z, evidence=u)
-        solid("Claude_Side", (X_CLAUDE_END, 3.6), (X_CLAUDE_END + 0.12, WEST[1] - Y_CLAUDE), z, evidence=u)
+    solid("OpenAI_West", (X_LOBBY, Y_N + 0.02), (OPENAI[0], OPENAI[3]), z, evidence=u)
+    solid("OpenAI_North", (X_LOBBY, OPENAI[3]), (4.60, Y_BACK_W), z, evidence=u)
+    solid("Room8_North", (11.66, Y_ROOMS_N), (15.80, Y_BACK), z, evidence=u)
+
+
+def street_side(name, x0, x1, zone, joints=3):
+    """Full-height glazing right behind the facade, slate returns and the beam in front of it (v07/20-40, v08/38-67)."""
+    y = Y_STREET
+    m = Mesh()
+    for i in range(joints):
+        p, q = x0 + (x1 - x0) * i / joints, x0 + (x1 - x0) * (i + 1) / joints
+        m.face([(q, y, F + 0.06), (p, y, F + 0.06), (p, y, F + GLASS_H + 0.02), (q, y, F + GLASS_H + 0.02)], GC)
+        if i:
+            m.box((p - 0.004, y - 0.006, F + 0.06), (p + 0.004, y + 0.006, F + GLASS_H), GE)
+    m.box((x0, y - 0.05, F), (x1, y + 0.05, F + 0.06), BK)
+    m.box((x0, y - 0.08, F + GLASS_H + 0.02), (x1, y + 0.08, F + CEIL_H), CG)
+    m.box((x0, y + 0.62, F + GLASS_H + 0.02), (x1, y + 0.90, F + CEIL_H), CG)
+    for a, b in ((x0 + 0.002, x0 + 0.02), (x1 - 0.02, x1 - 0.002)):
+        m.box((a, y, F), (b, y + 0.62, F + CEIL_H), "MAT_Column_Slate")
+    m.obj(f"GEO_{name}_StreetSide", "COL_Architecture", zone)
+
+
+def south_rooms():
+    """Claude (2) and Apple (3)."""
+    z = "rooms-south"
+    solid("Div_HR_Claude", (X_EBOX + 0.02, Y_UPPER_GLASS + 0.1), (CLAUDE[0], Y_G), z)
+    solid("Div_Claude_Apple", (CLAUDE[1], Y_STREET), (APPLE[0], Y_S - 0.22), z)
+    solid("Apple_East", (APPLE[1] - 0.02, Y_STREET), (APPLE[1], Y_PASSAGE[0] - 0.22), z)
+    street_side("Claude", CLAUDE[0], CLAUDE[1], z)
+    street_side("Apple", APPLE[0], APPLE[1], z, 4)
+    m = Mesh()  # pilasters of the Apple room, v07/14-40
+    for x0, x1 in ((APPLE[0], APPLE[0] + 0.14), (APPLE[1] - 0.34, APPLE[1] - 0.02)):
+        m.box((x0, Y_STREET + 0.62, F), (x1, Y_STREET + 0.98, F + GLASS_H + 0.02), WH)
+    m.obj("GEO_Apple_Pilasters", "COL_Architecture", z)
+
+
+def east_rooms():
+    """Scratch (5) and Microsoft (6): windows in the east wall look into the light well."""
+    z = "rooms-east"
+    solid("Div_Scratch_Microsoft", (X_HALL_E + 0.12, SCRATCH[3]), (X_E, MICROSOFT[2]), z)
+    solid("Div_Scratch_Cowork", (X_COWORK - 0.04, -2.697), (X_E, SCRATCH[2]), z)
+    solid("Scratch_Pilaster", (X_COWORK - 0.04, SCRATCH[2]), (X_COWORK + 0.36, SCRATCH[2] + 0.26), z)
+    solid("Microsoft_North", (X_HALL_E + 1.0, MICROSOFT[3]), (X_E, MICROSOFT[3] + 0.01), z)
+    solid("Microsoft_Pilaster", (X_HALL_E + 0.98, MICROSOFT[3] - 0.10), (X_HALL_E + 1.24, MICROSOFT[3]), z)
+    for name, r, op in (("Scratch", SCRATCH, (0.10, 1.12, 0.95, 2.45)), ("Microsoft", MICROSOFT, (2.12, 3.14, 0.95, 2.40))):
+        w, m = Wall("y", X_E, r[3], "w"), Mesh()
+        holed(m, w, r[3] - r[2], [op])
+        m.obj(f"GEO_{name}_EastWall", "COL_Architecture", z)
+        timber_window(f"GEO_{name}_Window", w, *op, z)
+        backdrop(name, w, op[0] + 0.9, op[1] - 0.9 if name == "Microsoft" else op[1], z)
+
+
+def north_rooms():
+    """Google (10), Meta (9) and Director (7): openings in the back wall."""
+    z, teal = "rooms-north", "MAT_Blind_Teal"
+    # Google
+    solid("Div_OpenAI_Google", (OPENAI[1], Y_N + 0.22), (GOOGLE[0], 5.15), z)
+    m, w = Mesh(), Wall("x", GOOGLE[3], GOOGLE[0], "s")
+    holed(m, w, GOOGLE[1] - GOOGLE[0] + 0.12, [(0.34, 1.30, 2.42, 2.94), (1.72, 2.52, 0.0, 2.10)], t=0.12)
+    m.box((GOOGLE[0] + 2.78, GOOGLE[3] - 0.22, F), (GOOGLE[0] + 3.02, GOOGLE[3], F + GLASS_H + 0.02), WH)
+    m.obj("GEO_Google_NorthWall", "COL_Architecture", z)
+    solid("Google_EastLining", (GOOGLE[1] - 0.01, Y_N + 0.22), (GOOGLE[1], 5.15), z)
+    timber_window("GEO_Google_HighWindow", w, 0.34, 1.30, 2.42, 2.94, z, sill=False, d=0.03, sashes=1)
+    m = Mesh()
+    for i in range(5):  # bars behind the high window
+        w.box(m, (0.40, 1.24), (0.085, 0.10), (2.55 + i * 0.065, 2.575 + i * 0.065), "MAT_Metal_Galvanised")
+    m.obj("GEO_Google_WindowBars", "COL_Architecture", z)
+    timber_door("GEO_Google_TimberDoor", w, 1.72, 2.52, 2.10, z)
+    m = Mesh()
+    w.sheet(m, (1.90, 2.34), 0.050, (1.0, 1.95), teal)
+    m.obj("GEO_Google_DoorBlind", "COL_Decoration", z)
+    backdrop("Google", w, 0.6, 2.4, z)
+    # Meta
+    solid("Meta_West", (META[0] - 0.12, Y_NORTH), (META[0], Y_BACK), z)
+    solid("Meta_FrontWest", (META[0], Y_NORTH + 0.10), (X_RECESS, Y_NORTH + 0.22), z)
+    solid("Div_Meta_8", (META[1], Y_NORTH + 0.22), (ROOM8[0], Y_ROOMS_N), z)
+    m, w = Mesh(), Wall("x", Y_ROOMS_N, META[0], "s")
+    holed(m, w, META[1] - META[0] + 0.06, [(0.30, 1.08, 0.0, 2.45), (1.08, 1.66, 0.92, 2.45)])
+    m.obj("GEO_Meta_NorthWall", "COL_Architecture", z)
+    timber_door("GEO_Meta_TimberDoor", w, 0.30, 1.08, 2.45, z, d=0.06)
+    timber_window("GEO_Meta_TimberWindow", w, 1.08, 1.66, 0.92, 2.45, z, sashes=1, d=0.09)
+    backdrop("Meta", w, 0.4, 1.5, z)
+    m = Mesh()  # white pipe in the corner, v06/10
+    m.cyl((META[0] + 0.07, Y_ROOMS_N - 0.07, F), (META[0] + 0.07, Y_ROOMS_N - 0.07, F + CEIL_H), 0.055, "MAT_Plastic_White", 16)
+    m.obj("GEO_Meta_Pipe", "COL_Architecture", z)
+    # Director
+    solid("Div_8_Director", (ROOM8[1], Y_NORTH + 0.22), (DIRECTOR[0], Y_ROOMS_N), z)
+    m, w = Mesh(), Wall("x", Y_ROOMS_N, 15.80, "s")
+    holed(m, w, X_E - 15.80, [(2.10, 2.74, 0.95, 2.45), (2.74, 3.50, 0.0, 2.45)])
+    e = Wall("y", X_E, Y_ROOMS_N, "w")
+    holed(m, e, Y_ROOMS_N - Y_NORTH - 0.60)
+    m.obj("GEO_Director_Walls", "COL_Architecture", z)
+    timber_window("GEO_Director_TimberWindow", w, 2.10, 2.74, 0.95, 2.45, z, sashes=1, d=0.09)
+    timber_door("GEO_Director_TimberDoor", w, 2.74, 3.50, 2.45, z, d=0.06)
+    backdrop("Director", w, 2.2, 3.4, z)
 
 
 def study_shell():
@@ -429,8 +579,8 @@ def study_shell():
     m = Mesh()
     south = Wall("x", y0, x1, "n")  # inner face of the corridor wall
     L = x1 - x0
-    south.box(m, (0, L), (-0.003, 0.0005), (0, GLASS_H + 0.02), WH, "")  # stands proud of the corridor wall behind it
-    south.box(m, (0, L), (-0.25, 0.0005), (GLASS_H + 0.02, CEIL_H), CG)
+    south.box(m, (0, L), (-0.002, 0.0005), (0, GLASS_H + 0.02), WH, "")  # stands proud of the wall of the Scratch room behind it
+    south.box(m, (0, L), (-0.002, 0.0005), (GLASS_H + 0.02, CEIL_H), CG)
     south.box(m, (0, L), (-0.012, 0), (0, 0.2), SK)
     # east wall, white, with the glass entrance at its south end
     e = Wall("y", x1, y1, "w")
@@ -490,7 +640,7 @@ def study_shell():
     m.box((x1 + 0.05, y0 + 0.01, F + 0.005), (x1 + 0.22, y0 + 0.05, F + 0.06), CH)
     m.obj("GEO_Study_Entrance", "COL_Architecture", z)
     m = Mesh()
-    m.box((x0 - 2.0, y0 - 1.6, F - 0.3), (x0 - 1.9, y1 + 0.5, F + 3.6), WH)
+    m.box((x0 - 1.48, y0 + 0.02, F - 0.3), (x0 - 1.43, y1 + 0.1, F + 3.6), WH)
     m.obj("GEO_Lightwell_Backdrop", "COL_Architecture", "study-room", "unseen")
 
 
@@ -704,7 +854,7 @@ def facade():
     x0, x1 = X_GAP + 0.06, FACADE_X[1]
     fg, ge, cr = "MAT_Facade_Graphite", "MAT_Facade_GreyEdge", "MAT_Facade_Cream"
     m = Mesh()
-    cols = [BAY_X0 + BAY * i for i in range(5)]
+    cols = [BAY_X0 + BAY * i for i in range(N_BAYS + 1)]
     for x in cols:
         m.box((x - COL_W / 2, yg - 0.12, 0), (x + COL_W / 2, yg + 0.45, 3.45), fg)
         m.box((x - 0.17, Y_FASCIA + 0.25, 3.18), (x + 0.17, yg, 3.46), fg)  # canopy bracket beams
@@ -723,15 +873,25 @@ def facade():
         m.box((x - 0.10, Y_ROOF_FASCIA - 0.035, 7.75), (x + 0.10, Y_ROOF_FASCIA, ROOF_TOP), fg)
         m.box((x - 0.16, Y_UPPER_GLASS + 0.02, 4.0), (x + 0.16, Y_UPPER_GLASS + 0.3, UPPER_GLASS_TOP), fg)
     m.box((x0, Y_UPPER_GLASS - 0.02, 4.0), (x0 + 0.12, Y_UPPER_GLASS + 0.3, UPPER_GLASS_TOP), fg)
-    # roof; the light well beside the study room stays open
-    wx0, wx1, wy0, wy1 = X_EBOX - X_WEST + 0.19, X_EBOX - X_WEST + 2.0, -8.60, -1.20
-    for a, b in (((x0, Y_UPPER_GLASS + 0.4), (wx0, 0.0)), ((wx1, Y_UPPER_GLASS + 0.4), (x1, 0.0)), ((wx0, Y_UPPER_GLASS + 0.4), (wx1, wy0)), ((wx0, wy1), (wx1, 0.0)), ((FACADE_X[0], 0.0), (x1, Y_BACK))):
+    # roof; the light well beside the east windows stays open
+    lx0, lx1, ly0, ly1 = LIGHTWELL
+    xw = X_META_W - 0.12  # the rooms 9, 8 and 7 reach further back than the rooms 10 and 11
+    for a, b in (((x0, Y_UPPER_GLASS + 0.4), (lx0, 0.0)), ((lx1, Y_UPPER_GLASS + 0.4), (x1, ly1)), ((X_GAP, 0.0), (xw, Y_BACK_W)), ((xw, 0.0), (lx0, Y_BACK))):
         m.box((*a, 7.87), (*b, 7.99), fg)
     m.obj("GEO_Facade_Structure", "COL_Exterior", z)
     m = Mesh()
-    for s, e in ((FACADE_X[0], FACADE_X[0] + 0.12), (x1 - 0.12, x1)):
-        m.box((s, Y_UPPER_GLASS + 0.05, STREET_Z), (e, Y_BACK, ROOF_TOP - 0.2), fg)
-    m.box((FACADE_X[0] + 0.12, Y_BACK, STREET_Z), (x1 - 0.12, Y_BACK + 0.12, 7.99), fg)
+    m.box((FACADE_X[0], Y_UPPER_GLASS + 0.05, STREET_Z), (FACADE_X[0] + 0.12, 0.0, ROOF_TOP - 0.2), fg)
+    m.box((FACADE_X[0] + 0.12, 0.0, STREET_Z), (X_GAP, 0.12, 7.99), fg)
+    m.box((X_GAP, 0.12, STREET_Z), (X_GAP + 0.12, Y_BACK_W, 7.99), fg)
+    m.box((x1 - 0.12, Y_UPPER_GLASS + 0.05, STREET_Z), (x1, Y_BACK, ROOF_TOP - 0.2), fg)
+    # back walls: closed below the academy floor and above its ceiling, the room walls with their windows are in between
+    m.box((X_GAP + 0.12, Y_BACK_W, STREET_Z), (X_LOBBY, Y_BACK_W + 0.12, 7.99), fg)
+    for za, zb in ((STREET_Z, F), (F + CEIL_H, 7.99)):
+        m.box((X_LOBBY, Y_BACK_W, za), (xw, Y_BACK_W + 0.12, zb), fg)
+        m.box((xw, Y_BACK_W, za), (xw + 0.12, Y_BACK, zb), fg)
+        m.box((xw, Y_BACK, za), (lx0, Y_BACK + 0.12, zb), fg)
+        m.box((X_E + 0.18, ly0 + 0.1, za), (lx0, Y_BACK, zb), fg)
+    m.box((lx0, Y_BACK, STREET_Z), (x1 - 0.12, Y_BACK + 0.12, 7.99), fg)
     m.obj("GEO_Facade_EndWalls", "COL_Exterior", z, "unseen")
 
     # upper glazing: four 1.3 m sheets per bay with point fixings and one opening light per bay
@@ -806,7 +966,7 @@ def facade():
 
     # neighbouring units: neutral shop glazing, third-party brands are intentionally not reproduced
     m = Mesh()
-    for a, c in ((1.90, BAY_X0 + 2 * BAY - COL_W / 2), (BAY_X0 + 2 * BAY + COL_W / 2, BAY_X0 + 3 * BAY - COL_W / 2), (BAY_X0 + 3 * BAY + COL_W / 2, x1 - 0.35)):
+    for a, c in ((1.90, cols[2] - COL_W / 2), *((p + COL_W / 2, q - COL_W / 2) for p, q in zip(cols[2:], cols[3:]))):
         n = max(2, round((c - a) / 1.3))
         for i in range(n):
             p, q = a + (c - a) * i / n, a + (c - a) * (i + 1) / n
@@ -966,6 +1126,9 @@ def create_architecture():
     slabs()
     partitions()
     back_rooms()
+    south_rooms()
+    east_rooms()
+    north_rooms()
     with turned(EAST):
         study_shell()
     with turned(WEST):

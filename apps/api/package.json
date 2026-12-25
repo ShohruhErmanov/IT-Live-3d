@@ -14,6 +14,7 @@
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "staff:create": "node dist/cli/create-staff.js",
+    "voice:test": "node dist/cli/voice-test.js",
     "test:e2e": "pnpm build && vitest run -c vitest.e2e.config.mts"
   },
   "dependencies": {

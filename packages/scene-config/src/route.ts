@@ -195,3 +195,58 @@ export function findWalkRoute(
   });
   return route.filter((p, i) => i === 0 || distance(p, route[i - 1]!) > 1e-4);
 }
+
+/** Largest distance from a corner at which the curve begins. */
+const CORNER_M = 0.6;
+const CORNER_POINTS = 8;
+/**
+ * The walk areas keep the middle of a person about 0.3 m away from walls. A curve around the end of a wall may use this
+ * much of it.
+ */
+export const CORNER_SLACK_M = 0.06;
+
+/**
+ * Turns the corners of a route into curves, for somebody who walks and not just looks along it. A curve that would leave
+ * the walk areas becomes tighter, and stairs keep their own line.
+ */
+export function roundCorners(
+  registry: readonly SceneDefinition[],
+  route: readonly WalkPosition[],
+): WalkPosition[] {
+  const areas = registry.flatMap((scene) => scene.walkAreas);
+  const isFree = (p: WalkPosition) =>
+    areas.some((area) => {
+      const q = closestPointInArea(area, p.x, p.z);
+      return Math.abs(q.y - p.y) < 0.05 && Math.hypot(q.x - p.x, q.z - p.z) <= CORNER_SLACK_M;
+    });
+  const towards = (a: WalkPosition, b: WalkPosition, d: number): WalkPosition => {
+    const t = d / distance(a, b);
+    return { x: a.x + (b.x - a.x) * t, y: a.y, z: a.z + (b.z - a.z) * t };
+  };
+  return route.flatMap((corner, i) => {
+    const before = route[i - 1];
+    const after = route[i + 1];
+    if (!before || !after) return [corner];
+    if (Math.abs(before.y - corner.y) > 0.01 || Math.abs(after.y - corner.y) > 0.01) return [corner];
+    let d = Math.min(CORNER_M, distance(before, corner) / 2, distance(corner, after) / 2);
+    for (; d > 0.06; d *= 0.6) {
+      const start = towards(corner, before, d);
+      const end = towards(corner, after, d);
+      const curve = Array.from({ length: CORNER_POINTS + 1 }, (_, k) => {
+        const t = k / CORNER_POINTS;
+        const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+        return {
+          x: a * start.x + b * corner.x + c * end.x,
+          y: corner.y,
+          z: a * start.z + b * corner.z + c * end.z,
+        };
+      });
+      const isClear = curve.every((p, k) => {
+        const q = curve[k + 1] ?? p;
+        return isFree(p) && isFree({ x: (p.x + q.x) / 2, y: p.y, z: (p.z + q.z) / 2 });
+      });
+      if (isClear) return curve;
+    }
+    return [corner];
+  });
+}

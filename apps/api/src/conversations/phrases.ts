@@ -21,6 +21,7 @@ export const PHRASES = {
     endTour: "Sayohatni tugatdim. Endi o'zingiz erkin yurishingiz yoki savol berishingiz mumkin.",
     back: 'Tugmani bossangiz, reception oldiga qaytamiz.',
     room: 'Xohlasangiz, u yerga olib boraman.',
+    moreAboutRoom: "Xona haqida batafsil ma'lumotni akademiya administratoridan bilib olishingiz mumkin.",
     noSuchRoom: (rooms: string) =>
       `3D akademiyada bunday nomli xona yo'q. Ko'rsata oladigan joylarim: ${rooms}. Xohlasangiz, hammasini birga aylanib chiqamiz.`,
     booking:
@@ -69,6 +70,7 @@ export const PHRASES = {
     endTour: 'Экскурсия завершена. Теперь можно свободно ходить или задать вопрос.',
     back: 'Нажмите кнопку, и мы вернёмся к ресепшн.',
     room: 'Если хотите, провожу вас туда.',
+    moreAboutRoom: 'Подробнее о комнате расскажет администратор академии.',
     noSuchRoom: (rooms: string) =>
       `В 3D-академии нет комнаты с таким названием. Могу показать: ${rooms}. Если хотите, пройдём по всем вместе.`,
     booking:
@@ -115,6 +117,7 @@ export const PHRASES = {
     endTour: 'The tour has ended. You can now walk around freely or ask a question.',
     back: "Press the button and we'll go back to reception.",
     room: 'I can take you there if you like.',
+    moreAboutRoom: 'An administrator of the academy can tell you more about the room.',
     noSuchRoom: (rooms: string) =>
       `The 3D academy has no room with that name. I can show you: ${rooms}. If you like, we can walk through all of it together.`,
     booking:

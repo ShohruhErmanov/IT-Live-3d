@@ -137,9 +137,11 @@ def create_materials():
     pbr("MAT_Brand_Red", (190, 14, 36), 0.38)
     pbr("MAT_Brand_White", (246, 246, 244), 0.4)
     pbr("MAT_Sign_Gold", (214, 184, 118), 0.32, 0.7)
-    for s in ("HR", "Claude", "Scratch", "Kitchen", "Reception"):
+    for s in ("HR", "Claude", "Scratch", "Kitchen", "Reception", "Apple", "Microsoft", "Google", "OpenAI", "Meta", "Director"):
         pbr("MAT_Sign_" + s, tex="T_Sign_" + s, rough=0.35, alpha="tex")
-    pbr("MAT_Sign_WCArrow", tex="T_Sign_WCArrow", rough=0.35)
+    pbr("MAT_Sign_ExitArrow", tex="T_Sign_ExitArrow", rough=0.35)
+    pbr("MAT_Values_Posters", tex="T_Values_Posters", rough=0.45, alpha="tex")
+    pbr("MAT_Values_Banners", tex="T_Values_Banners", rough=0.45, alpha="tex")
     pbr("MAT_Sign_Hours", tex="T_HoursPlate", rough=0.4, alpha="tex")
     pbr("MAT_Sign_WCDoorA", tex="T_WCDoor_A", rough=0.35)
     pbr("MAT_Sign_WCDoorE", tex="T_WCDoor_E", rough=0.35)
@@ -160,6 +162,18 @@ def create_materials():
     pbr("MAT_Plastic_Black", (30, 30, 32), 0.45)
     pbr("MAT_Plastic_White", (232, 232, 230), 0.4)
     pbr("MAT_Curtain_Burgundy", (58, 28, 32), 0.9)
+    pbr("MAT_Curtain_Brown", (52, 36, 29), 0.95)
+    pbr("MAT_Leather_Burgundy", (80, 18, 30), 0.72)
+    pbr("MAT_Fabric_Grey", (70, 70, 74), 0.95)
+    pbr("MAT_Fabric_Dark", (40, 40, 43), 0.95)
+    pbr("MAT_Blind_Teal", (132, 172, 180), 0.8)
+    pbr("MAT_Wood_Oak", (178, 122, 72), 0.5)
+    pbr("MAT_Wood_ShelfBrown", (112, 76, 56), 0.55)
+    pbr("MAT_Plastic_Blue", (24, 74, 168), 0.4)
+    pbr("MAT_Plastic_Green", (72, 168, 62), 0.45)
+    pbr("MAT_Field_Green", (96, 178, 44), 0.6)
+    pbr("MAT_AC_Column", (96, 92, 98), 0.35, 0.5)
+    pbr("MAT_Cardboard", (170, 122, 78), 0.85)
     pbr("MAT_Wood_DarkFrame", (74, 42, 34), 0.45)
     pbr("MAT_Wood_WalnutTop", tex="T_WalnutTop_BaseColor", rough=0.4, size=1.2)
     pbr("MAT_Screen_Off", (16, 17, 20), 0.12)
@@ -172,5 +186,5 @@ def create_materials():
     pbr("MAT_Water_Blue", (40, 88, 176), 0.12)
     pbr("MAT_Boiler_Red", (184, 28, 34), 0.3)
     pbr("MAT_Brass", (176, 140, 84), 0.3, 1.0)
-    for n in ("MAT_Leaf_Green", "MAT_Leaf_Moss", "MAT_Curtain_Burgundy", "MAT_Glass_Clear", "MAT_Glass_Frosted"):
+    for n in ("MAT_Leaf_Green", "MAT_Leaf_Moss", "MAT_Curtain_Burgundy", "MAT_Curtain_Brown", "MAT_Glass_Clear", "MAT_Glass_Frosted"):
         bpy.data.materials[n].use_backface_culling = False

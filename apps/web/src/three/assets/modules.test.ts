@@ -14,7 +14,8 @@ describe('web assets', () => {
       const source = readFileSync(new URL(`rooms/${name}`, exports));
       expect(createHash('sha256').update(source).digest('hex'), name).toBe(hash);
     }
-    expect(Object.keys(manifest.sources)).toHaveLength(ACADEMY_MODULES.length * 2);
+    // Every module and its light, and the list of the doors.
+    expect(Object.keys(manifest.sources)).toHaveLength(ACADEMY_MODULES.length * 2 + 1);
   });
 
   it.each(TIERS)('all files of the %s set exist with the size in the manifest', (tier) => {
@@ -30,7 +31,7 @@ describe('web assets', () => {
     }
   });
 
-  it('lost no triangles against the exports', () => {
+  it('lost nothing against the exports', () => {
     for (const id of ACADEMY_MODULES) {
       const glb = readFileSync(new URL(`rooms/${id}.glb`, exports));
       const gltf = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12))) as {
@@ -40,7 +41,11 @@ describe('web assets', () => {
       const triangles = gltf.meshes
         .flatMap((mesh) => mesh.primitives)
         .reduce((sum, primitive) => sum + gltf.accessors[primitive.indices]!.count / 3, 0);
-      for (const tier of TIERS) expect(manifest.tiers[tier].modules[id].triangles, id).toBe(triangles);
+      expect(manifest.tiers.desktop.modules[id].triangles, id).toBe(triangles);
+      // Phones get simpler furniture, but the same rooms.
+      const { triangles: simplified } = manifest.tiers.mobile.modules[id];
+      expect(simplified, id).toBeLessThanOrEqual(triangles);
+      expect(simplified, id).toBeGreaterThan(triangles * 0.35);
     }
   });
 

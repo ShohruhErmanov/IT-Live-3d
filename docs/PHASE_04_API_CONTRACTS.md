@@ -15,7 +15,8 @@ Browsers must send cookies (`credentials: 'include'`).
 | `POST /conversations/:id/messages`                | `{ text, roomId? }`             | `AssistantTurn`, or events (below)                        |
 | `POST /conversations/:id/transcriptions`          | `audio/wav`, 16 kHz mono 16 bit | `{ text }`                                                |
 | `POST /conversations/:id/messages/:turnId/speech` |                                 | Audio                                                     |
-| `POST /conversations/:id/tour-stops`              | `{ stopId }`                    | `AssistantTurn` with the reviewed text of the stop        |
+| `GET /tour`                                       |                                 | Phase 05: rooms, stops, texts, version, languages         |
+| `GET /tour/:roomId/speech/:part?locale=`          |                                 | Phase 05: sound of one part                               |
 | `POST /leads` with `Idempotency-Key: <uuid>`      | `ConsultationRequestSchema`     | `{ requestId, status: 'received' }`                       |
 
 With `Accept: text/event-stream` a message is answered by `ConversationEvent`s:
@@ -38,6 +39,8 @@ Cookie session. Changes need an `Origin` from `API_CORS_ORIGINS`.
 | `GET /admin/overview`, `GET /admin/usage?days=1..90`                                                     | `viewOverview`                             |
 | `GET /admin/errors`                                                                                      | `viewOverview`                             |
 | `GET`, `PUT /admin/settings`                                                                             | `manageSettings`                           |
+| `GET /admin/rooms` (phase 05)                                                                            | `editContent`                              |
+| `PUT /admin/rooms/:id`, `PUT /admin/tour` (phase 05)                                                     | `publishContent`                           |
 | `POST /admin/providers/:kind/check`, `POST /admin/notifications/test`, `POST /admin/notifications/retry` | `manageSettings`                           |
 | `GET /admin/readiness`, `POST /admin/knowledge/index`                                                    | `editContent`                              |
 | `GET`, `POST /admin/courses`, `PUT /admin/courses/:id`                                                   | `editContent`; published: `publishContent` |

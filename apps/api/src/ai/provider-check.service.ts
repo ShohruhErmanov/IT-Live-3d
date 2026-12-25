@@ -1,6 +1,7 @@
 import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import type { ProviderCheck, ProviderStatus } from '@itla/shared-types';
 import { AI_ADAPTERS, ProviderError, type AiAdapters } from './ai.types';
+import { SettingsService, voiceStyle } from '../receptionist/settings.service';
 import { UsageService } from './usage.service';
 
 /** One second of silence, 16 kHz mono: enough to see whether the service accepts the key and the format. */
@@ -34,6 +35,7 @@ const OK_SCHEMA = {
 export class ProviderCheckService {
   constructor(
     private readonly usage: UsageService,
+    private readonly settings: SettingsService,
     @Inject(AI_ADAPTERS) private readonly ai: AiAdapters,
   ) {}
 
@@ -73,7 +75,7 @@ export class ProviderCheckService {
     if (kind === 'text-to-speech' && textToSpeech) {
       const text = 'Salom';
       return this.usage.track('TEXT_TO_SPEECH', textToSpeech.id, async () => ({
-        value: await textToSpeech.synthesize(text, 'uz'),
+        value: await textToSpeech.synthesize(text, 'uz', voiceStyle(await this.settings.get())),
         units: text.length,
       }));
     }

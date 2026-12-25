@@ -1,6 +1,11 @@
 import type { Locale } from '@itla/shared-types';
 import { z } from 'zod';
-import { ProviderError, type SpeechToTextProvider, type TextToSpeechProvider } from '../ai.types';
+import {
+  ProviderError,
+  type SpeechToTextProvider,
+  type TextToSpeechProvider,
+  type VoiceStyle,
+} from '../ai.types';
 import { callProvider } from './http';
 
 /**
@@ -58,7 +63,12 @@ export class AzureTextToSpeech implements TextToSpeechProvider {
     private readonly voices = AZURE_VOICES,
   ) {}
 
-  async synthesize(text: string, locale: Locale) {
+  voiceFor(locale: Locale): string {
+    return this.voices[locale];
+  }
+
+  async synthesize(text: string, locale: Locale, { voiceId, speed = 1 }: VoiceStyle = {}) {
+    const words = speed === 1 ? escapeXml(text) : `<prosody rate="${speed}">${escapeXml(text)}</prosody>`;
     const response = await callProvider(
       'azure tts',
       `https://${this.region}.tts.speech.microsoft.com/cognitiveservices/v1`,
@@ -70,7 +80,7 @@ export class AzureTextToSpeech implements TextToSpeechProvider {
           'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
           'User-Agent': 'academy-receptionist',
         },
-        body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${LANGUAGE[locale]}"><voice name="${escapeXml(this.voices[locale])}">${escapeXml(text)}</voice></speak>`,
+        body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${LANGUAGE[locale]}"><voice name="${escapeXml(voiceId || this.voices[locale])}">${words}</voice></speak>`,
       },
       15_000,
     );

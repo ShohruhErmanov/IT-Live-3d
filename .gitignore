@@ -41,5 +41,8 @@ blender/references/**
 !blender/references/README.md
 blender/textures/source/**
 
+# spoken explanations made by the voice provider
+.cache/
+
 # local reports
 reports/

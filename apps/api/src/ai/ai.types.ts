@@ -46,9 +46,25 @@ export interface SpeechToTextProvider {
   transcribe(wav: Buffer, locale: Locale): Promise<string>;
 }
 
+/** Settings of the academy for the voice. Values at their standard are not sent. */
+export interface VoiceStyle {
+  /** Replaces the voice from the environment. */
+  voiceId?: string;
+  /** 1 = normal. */
+  speed?: number;
+  /** 0 = lively, 1 = even. */
+  stability?: number;
+}
+
 export interface TextToSpeechProvider {
   readonly id: string;
-  synthesize(text: string, locale: Locale): Promise<{ audio: Buffer; contentType: string }>;
+  /** Names the voice that would speak; part of the key under which finished speech is kept. */
+  voiceFor(locale: Locale): string;
+  synthesize(
+    text: string,
+    locale: Locale,
+    style?: VoiceStyle,
+  ): Promise<{ audio: Buffer; contentType: string }>;
 }
 
 /** What the server was configured with; `null` = provider "none". */

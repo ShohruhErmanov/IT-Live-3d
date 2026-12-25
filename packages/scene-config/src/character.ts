@@ -10,6 +10,21 @@ export const RECEPTIONIST_CHARACTER: ReceptionistCharacter = {
   anchorId: 'salesperson-anchor',
 };
 
+/** What the clip `walking` covers at its normal speed: metres per second. Slower or faster steps play it slower or faster. */
+export const WALK_CLIP_SPEED = 1.1;
+/** Small steps on the spot. Not in CHARACTER_ANIMATION_IDS, because only the way of the figure decides when it is played. */
+export const TURNING_CLIP = 'ACT_turning';
+/**
+ * Two treads of the straight flights in one cycle. The left shoe touches down at `touchDown` (share of the cycle), and its
+ * middle is then `reachM` ahead of the figure.
+ */
+export const STAIR_CLIP = {
+  climbing: { name: 'ACT_climbing', goingM: 0.28, reachM: 0.153, touchDown: 0.25 },
+  descending: { name: 'ACT_descending', goingM: 0.28, reachM: 0.153, touchDown: 0.25 },
+} as const;
+/** The gesture `pointing` shows to her left: radians between the direction she faces and her arm. */
+export const POINTING_ANGLE = Math.PI / 4;
+
 export interface ReceptionistCharacter {
   sceneId: 'hall';
   anchorId: string;

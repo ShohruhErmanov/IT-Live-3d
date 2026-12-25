@@ -1,9 +1,18 @@
 import type { Locale } from '@itla/shared-types';
 import { z } from 'zod';
-import { ProviderError, type SpeechToTextProvider, type TextToSpeechProvider } from '../ai.types';
+import {
+  ProviderError,
+  type SpeechToTextProvider,
+  type TextToSpeechProvider,
+  type VoiceStyle,
+} from '../ai.types';
 import { callProvider } from './http';
 
 const BASE_URL = 'https://api.elevenlabs.io/v1';
+/** Models that ElevenLabs lists without Uzbek (documentation read on 25 December 2026). */
+const WITHOUT_UZBEK = /^eleven_(?:multilingual|flash|turbo)_v\d/;
+export const speaksUzbek = (model: string) => !WITHOUT_UZBEK.test(model);
+
 const TranscriptSchema = z.object({ text: z.string() });
 
 /**
@@ -50,16 +59,26 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
     this.id = `elevenlabs:${model}`;
   }
 
-  async synthesize(text: string, locale: Locale) {
+  voiceFor(locale: Locale): string {
+    return this.voices[locale];
+  }
+
+  async synthesize(text: string, locale: Locale, { voiceId, speed = 1, stability }: VoiceStyle = {}) {
+    const settings = { ...(speed !== 1 && { speed }), ...(stability !== undefined && { stability }) };
     const response = await callProvider(
       'elevenlabs tts',
-      `${BASE_URL}/text-to-speech/${encodeURIComponent(this.voices[locale])}?output_format=mp3_24000_48`,
+      `${BASE_URL}/text-to-speech/${encodeURIComponent(voiceId || this.voices[locale])}?output_format=mp3_24000_48`,
       {
         method: 'POST',
         headers: { 'xi-api-key': this.apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, model_id: this.model, language_code: locale }),
+        body: JSON.stringify({
+          text,
+          model_id: this.model,
+          language_code: locale,
+          ...(Object.keys(settings).length > 0 && { voice_settings: settings }),
+        }),
       },
-      15_000,
+      20_000,
     );
     const audio = Buffer.from(await response.arrayBuffer());
     if (audio.length === 0) throw new ProviderError('invalid-output', 'elevenlabs tts: empty audio');

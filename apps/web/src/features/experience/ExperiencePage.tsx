@@ -5,14 +5,17 @@ import { Link } from 'react-router';
 import { ACADEMY_MODULES, getScene } from '@itla/scene-config';
 import { t } from '../../i18n/messages';
 import { useExperienceStore } from '../../state/experience-store';
+import { useTourContent } from '../../state/tour-content';
 import { AcademyLighting } from '../../three/academy/AcademyLighting';
 import { AcademyModel } from '../../three/academy/AcademyModel';
 import { requestModules, retryFailedModules, useAssetStore } from '../../three/assets/asset-store';
+import { GuideDriver } from '../../three/guide/GuideDriver';
 import { VisitorInteraction } from '../../three/interaction/VisitorInteraction';
 import { PanelViewShift } from '../../three/receptionist/PanelViewShift';
 import { ReceptionistFigure } from '../../three/receptionist/ReceptionistFigure';
 import { AdaptiveResolution } from '../../three/performance/AdaptiveResolution';
 import { Receptionist } from '../receptionist/Receptionist';
+import { connectNarrator, useIsLed } from '../tour/narrator';
 import { BottomPanel } from './BottomPanel';
 import { SECONDARY } from './controls';
 import { DisplayErrorScreen, ErrorScreen, SceneErrorBoundary } from './ErrorScreen';
@@ -52,6 +55,7 @@ function AcademyView({ onDisplayLost }: { onDisplayLost: () => void }) {
   const tier = useExperienceStore((s) => s.qualityTier);
   const [locked, setLocked] = useState(false);
   const { needed, complete, failed, progress } = useSceneModules();
+  const isLed = useIsLed();
   const scene = getScene(sceneId);
   const mobile = tier === 'mobile';
   const active = started && complete;
@@ -83,6 +87,7 @@ function AcademyView({ onDisplayLost }: { onDisplayLost: () => void }) {
       >
         <AcademyLighting kind={scene.kind} />
         <AcademyModel visible={needed} />
+        <GuideDriver active={active} />
         <ReceptionistFigure />
         <PanelViewShift />
         <VisitorInteraction active={active} />
@@ -113,7 +118,7 @@ function AcademyView({ onDisplayLost }: { onDisplayLost: () => void }) {
       {active && (
         <>
           <BottomPanel />
-          {touch && <Joystick />}
+          {touch && !isLed && <Joystick />}
           <RoomPanel />
         </>
       )}
@@ -130,6 +135,13 @@ export default function ExperiencePage() {
   const [displayLost, setDisplayLost] = useState(false);
   const webGL = isWebGLSupported();
   useEffect(() => reset, [reset]);
+  const loadTour = useTourContent((s) => s.load);
+  useEffect(() => {
+    void loadTour().then((tour) => {
+      if (tour) useExperienceStore.getState().setDefaultLocale(tour.defaultLocale);
+    });
+  }, [loadTour]);
+  useEffect(connectNarrator, []);
   // Screen readers and hyphenation follow the language of the page.
   useEffect(() => {
     document.documentElement.lang = locale;

@@ -6,6 +6,8 @@ import { shareTextures } from './shared-textures';
 export interface DoorLeaf {
   doorId: string;
   hinge: Group;
+  /** Middle of the doorway in plan. */
+  middle: readonly [x: number, z: number];
   /** Angle of the open leaf in radians; 0 is closed. */
   openAngle: number;
 }
@@ -22,6 +24,7 @@ function hang(leaf: Object3D, scene: Group): DoorLeaf {
   return {
     doorId: leaf.userData.itla_door as string,
     hinge,
+    middle: leaf.userData.itla_middle as [number, number],
     openAngle: ((leaf.userData.itla_open_deg as number) * Math.PI) / 180,
   };
 }

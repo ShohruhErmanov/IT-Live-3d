@@ -17,6 +17,8 @@ export const LIMITS = {
   messageIp: { max: 80, windowMs: MINUTE },
   audio: { max: 10, windowMs: MINUTE },
   audioIp: { max: 40, windowMs: MINUTE },
+  /** Prepared texts from the cache; a whole tour is about 40 of them. */
+  tourSpeechIp: { max: 240, windowMs: MINUTE },
   lead: { max: 5, windowMs: HOUR },
   leadIp: { max: 20, windowMs: HOUR },
   login: { max: 5, windowMs: 15 * MINUTE },

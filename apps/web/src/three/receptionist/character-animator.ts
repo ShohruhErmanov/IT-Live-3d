@@ -10,6 +10,7 @@ import {
   type Object3D,
 } from 'three';
 import type { CharacterAnimationId } from '@itla/shared-types';
+import type { GuideClip } from '../guide/guide';
 import {
   BLINK_MORPHS,
   CLIP_FALLBACK,
@@ -18,7 +19,10 @@ import {
   LOOPING_CLIPS,
   MOUTH_MORPHS,
   REQUIRED_CLIP,
+  STAIR_CLIP,
+  TURNING_CLIP,
   VISEME_MORPHS,
+  WALK_CLIP_SPEED,
   characterClipName,
 } from '@itla/scene-config';
 import type { MouthShape } from '../../features/receptionist/voice/mouth-shape';
@@ -34,6 +38,16 @@ interface Morph {
   index: number;
 }
 
+type Step = Exclude<GuideClip, 'idle'>;
+const STEP_CLIPS: Record<Step, string> = {
+  walking: characterClipName('walking'),
+  turning: TURNING_CLIP,
+  climbing: STAIR_CLIP.climbing.name,
+  descending: STAIR_CLIP.descending.name,
+};
+/** Setting off and stopping; shorter than between two gestures, so that no shoe slides for long. */
+const STEP_FADE_S = 0.2;
+
 export interface Expression {
   /** 0–1 */
   smile: number;
@@ -47,6 +61,7 @@ export interface Expression {
 export class CharacterAnimator {
   private readonly mixer: AnimationMixer;
   private readonly actions = new Map<CharacterAnimationId, AnimationAction>();
+  private readonly steps = new Map<Step, AnimationAction>();
   private readonly visemes: { shape: keyof MouthShape; morphs: Morph[] }[];
   /** Only for a model without visemes: one shape that opens with the loudness. */
   private readonly jaw: Morph[];
@@ -54,7 +69,8 @@ export class CharacterAnimator {
   private readonly smile: Morph[];
   private readonly attention: Morph[];
   private readonly head: Object3D | undefined;
-  private current: CharacterAnimationId | null = null;
+  private current: AnimationAction | null = null;
+  private currentId: CharacterAnimationId | null = null;
   private wanted: CharacterAnimationId | null = null;
   private gestureOver = false;
   private nextBlink = 2;
@@ -77,9 +93,16 @@ export class CharacterAnimator {
       action.clampWhenFinished = !loops;
       this.actions.set(id, action);
     }
+    for (const [step, name] of Object.entries(STEP_CLIPS)) {
+      const clip = clips.find((c) => c.name === name);
+      // The walk is also one of the ordinary animations; a copy keeps their speeds apart.
+      if (clip) this.steps.set(step as Step, this.mixer.clipAction(clip.clone()));
+    }
     if (!this.actions.has(REQUIRED_CLIP))
       throw new Error(`The model has no clip ${characterClipName(REQUIRED_CLIP)}`);
-    this.mixer.addEventListener('finished', () => (this.gestureOver = true));
+    this.mixer.addEventListener('finished', ({ action }) => {
+      if (action === this.current) this.gestureOver = true;
+    });
     const visemes = Object.entries(VISEME_MORPHS).map(([shape, name]) => ({
       shape: shape as keyof MouthShape,
       morphs: this.findMorphs([name]),
@@ -110,11 +133,38 @@ export class CharacterAnimator {
     }
     let id = this.gestureOver ? then : wanted;
     while (!this.actions.has(id)) id = CLIP_FALLBACK[id];
-    if (id === this.current) return id;
-    const next = this.actions.get(id)!.reset().play();
-    if (this.current) this.actions.get(this.current)!.crossFadeTo(next, FADE_S, true);
-    this.current = id;
+    if (id === this.currentId) return id;
+    this.fadeTo(this.actions.get(id)!, FADE_S);
+    this.currentId = id;
     return id;
+  }
+
+  /**
+   * Steps in place of a gesture; the gesture that was wanted meanwhile follows when she stands again. False = the model
+   * cannot walk.
+   *
+   * @param speed metres per second along the floor
+   * @param phase share of the cycle, where the shoes have to meet the treads of the stairs
+   */
+  step(clip: Step, speed: number, phase: number | null): boolean {
+    const action = this.steps.get(clip) ?? this.steps.get('walking');
+    if (!action) return false;
+    if (action !== this.current) {
+      this.fadeTo(action, STEP_FADE_S);
+      this.currentId = null;
+    }
+    if (phase !== null) {
+      action.timeScale = 0;
+      action.time = phase * action.getClip().duration;
+    } else action.timeScale = clip === 'turning' ? 1 : speed / WALK_CLIP_SPEED;
+    return true;
+  }
+
+  private fadeTo(next: AnimationAction, seconds: number): void {
+    next.reset().play();
+    // Without warping: it would change the speed of the steps that belong to the way.
+    if (this.current) this.current.crossFadeTo(next, seconds, false);
+    this.current = next;
   }
 
   /**

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
   CanvasTexture,
@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { getRoom, getScene, GUIDED_TOUR, RECEPTIONIST_CHARACTER } from '@itla/scene-config';
+import { getScene, RECEPTIONIST_CHARACTER } from '@itla/scene-config';
 import type { SceneId } from '@itla/shared-types';
 import {
   animationAfterGesture,
@@ -22,14 +22,19 @@ import { useReceptionistStore } from '../../features/receptionist/receptionist-s
 import { speechMouthShape } from '../../features/receptionist/voice/speech-player';
 import { useExperienceStore } from '../../state/experience-store';
 import { characterUrl } from '../assets/modules';
+import { guide } from '../guide/guide';
 import { nearestTurn } from '../navigation/route-follower';
 import { visitor } from '../navigation/visitor';
 import { CharacterAnimator, type Expression } from './character-animator';
 import { characterTier } from './character-tier';
 
-const { sceneId, anchorId } = RECEPTIONIST_CHARACTER;
 /** The hall can be seen from here, so the figure is fetched before the visitor arrives, but not before that. */
-const FETCH_FROM: readonly SceneId[] = [sceneId, 'staircase'];
+const FETCH_FROM: readonly SceneId[] = [RECEPTIONIST_CHARACTER.sceneId, 'staircase'];
+/** Glass walls let the visitor see her from other rooms; behind that and on another storey she is not drawn. */
+const VISIBLE_M = 25;
+const SAME_STOREY_M = 3.4;
+/** So close she would only be a cut through clothes. */
+const TOO_CLOSE_M = 0.35;
 
 const EXPRESSION: Partial<Record<ReceptionistStatus, Expression>> = {
   greeting: { smile: 0.32, attention: 0.15 },
@@ -114,43 +119,17 @@ function FloorShadow() {
   );
 }
 
-interface Place {
-  sceneId: SceneId;
-  position: readonly [number, number, number];
-  /** Turn around the vertical axis; the model itself faces +Z. */
-  facing: number;
-}
-
-const place = (scene: SceneId, [x, y, z]: Place['position'], visitorAt: Place['position']): Place => ({
-  sceneId: scene,
-  position: [x, y, z],
-  facing: Math.atan2(visitorAt[0] - x, visitorAt[2] - z),
-});
-
-/** Her usual place, or beside the current stop of the tour, where she is waiting when the visitor arrives. */
-function placeFor(stop: number | null): Place {
-  if (stop !== null) {
-    const { roomId, guideAt } = GUIDED_TOUR[stop]!;
-    const room = getRoom(roomId);
-    const arrival = getScene(room.sceneId).entryPoints.find((entry) => entry.id === room.entryPointId)!;
-    return place(room.sceneId, guideAt, arrival.position);
-  }
-  const { position, interaction } = getScene(sceneId).interactiveObjects.find((o) => o.id === anchorId)!;
-  if (interaction?.type !== 'receptionist') throw new Error(`"${anchorId}" is not the receptionist's place`);
-  const { standAt } = interaction;
-  return place(sceneId, [position[0], standAt[1], position[2]], standAt);
-}
-
-/** The receptionist in the hall, and on the guided tour at every stop. */
+/** The body of the receptionist. Where she is and how she walks is decided by GuideDriver, what she does by the store. */
 export function ReceptionistFigure() {
   const tier = useExperienceStore((s) => s.qualityTier);
-  const stop = useExperienceStore((s) => (s.tour && s.tour.status !== 'paused' ? s.tour.stop : null));
-  const { sceneId: scene, position, facing } = useMemo(() => placeFor(stop), [stop]);
-  const here = useExperienceStore((s) => s.sceneId === scene);
-  const near = useExperienceStore((s) => s.started && (s.tour !== null || FETCH_FROM.includes(s.sceneId)));
+  const near = useExperienceStore(
+    (s) =>
+      s.started && (s.tour !== null || s.sceneId !== 'academy-exterior' || FETCH_FROM.includes(s.sceneId)),
+  );
   const invalidate = useThree((s) => s.invalidate);
   const [wanted, setWanted] = useState(false);
   const [figure, setFigure] = useState<Figure | null>(null);
+  const body = useRef<Group>(null);
   if (near && !wanted) setWanted(true);
 
   useEffect(() => {
@@ -167,27 +146,37 @@ export function ReceptionistFigure() {
   }, [tier, wanted]);
   useEffect(() => () => void (figure && disposeFigure(figure)), [figure]);
   useEffect(() => {
-    if (here && figure) invalidate();
-  }, [figure, here, invalidate]);
+    if (figure) invalidate();
+  }, [figure, invalidate]);
 
   useFrame((state, dt) => {
-    if (!here || !figure) return;
+    const place = body.current;
+    if (!place || !figure) return;
+    const { x, y, z } = guide;
+    const distance = Math.hypot(visitor.x - x, visitor.z - z);
+    const height = Math.abs(visitor.y - 1.6 - y);
+    place.visible = guide.present && distance < VISIBLE_M && distance > TOO_CLOSE_M && height < SAME_STOREY_M;
+    if (!place.visible) return;
+    place.position.set(x, y, z);
+    place.rotation.y = guide.facing;
     const { receptionist } = useReceptionistStore.getState();
-    lightFigure(figure, state.scene.environment, getScene(scene).kind);
-    figure.animator.play(animationFor(receptionist), animationAfterGesture(receptionist));
-    figure.animator.update(
+    lightFigure(figure, state.scene.environment, getScene(guide.sceneId).kind);
+    const { animator } = figure;
+    if (guide.clip === 'idle' || !animator.step(guide.clip, guide.speed, guide.phase)) {
+      animator.play(animationFor(receptionist), animationAfterGesture(receptionist));
+    }
+    animator.update(
       Math.min(dt, 0.05),
       speechMouthShape(),
-      nearestTurn(Math.atan2(visitor.x - position[0], visitor.z - position[2]), facing) - facing,
+      nearestTurn(Math.atan2(visitor.x - x, visitor.z - z), guide.facing) - guide.facing,
       EXPRESSION[receptionist.status] ?? NEUTRAL,
     );
     state.invalidate();
   });
 
   return (
-    here &&
     figure && (
-      <group position={position} rotation-y={facing}>
+      <group ref={body} visible={false}>
         <primitive object={figure.model} />
         <FloorShadow />
       </group>

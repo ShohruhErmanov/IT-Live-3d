@@ -1,7 +1,7 @@
 import type { AssistantAction, AssistantTurn, Locale } from '@itla/shared-types';
-import { getRoom } from '@itla/scene-config';
 import { t } from '../../i18n/messages';
 import { findObject, useExperienceStore } from '../../state/experience-store';
+import { roomTexts, useRoomTexts } from '../../state/tour-content';
 import { PRIMARY, SECONDARY } from '../experience/controls';
 import { CourseCard } from './CourseCard';
 import { useReceptionistStore } from './receptionist-store';
@@ -10,7 +10,7 @@ import { useReceptionistStore } from './receptionist-store';
 function buttonText(action: AssistantAction, locale: Locale): string | null {
   switch (action.type) {
     case 'NAVIGATE_TO_ROOM':
-      return `${t(locale, 'goTo')}: ${getRoom(action.roomId).name[locale]}`;
+      return `${t(locale, 'goTo')}: ${roomTexts(action.roomId).name[locale]}`;
     case 'START_TOUR':
       return t(locale, 'startTour');
     case 'RETURN_TO_RECEPTION':
@@ -36,7 +36,7 @@ function RoomInfo({
   const locale = useExperienceStore((s) => s.locale);
   const started = useExperienceStore((s) => s.started);
   const perform = useReceptionistStore((s) => s.perform);
-  const room = getRoom(action.roomId);
+  const room = useRoomTexts(action.roomId);
   const offered = turn.actions.some((a) => a.type === 'NAVIGATE_TO_ROOM' && a.roomId === action.roomId);
   return (
     <article className="rounded-control border border-white/10 bg-surface-0/60 p-3 text-sm">

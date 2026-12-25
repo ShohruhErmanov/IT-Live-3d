@@ -5,7 +5,7 @@ import { loadEnv } from '../config/env';
 import { createAdapters, providerChoice } from './create-adapters';
 import { AnthropicLlm } from './providers/anthropic';
 import { AzureSpeechToText, AzureTextToSpeech } from './providers/azure-speech';
-import { ElevenLabsSpeechToText, ElevenLabsTextToSpeech } from './providers/elevenlabs';
+import { ElevenLabsSpeechToText, ElevenLabsTextToSpeech, speaksUzbek } from './providers/elevenlabs';
 import { OpenAiLlm } from './providers/openai';
 import { VoyageEmbedding } from './providers/voyage';
 
@@ -160,6 +160,34 @@ describe('OpenAI adapter', () => {
 });
 
 describe('ElevenLabs adapter', () => {
+  it('sends voice settings only where they differ from the standard', async () => {
+    const tts = new ElevenLabsTextToSpeech('k', { uz: 'voiceU', ru: 'voiceR', en: 'voiceE' });
+    const fetch = stubFetch(200, new Uint8Array([1]), 'audio/mpeg');
+    await tts.synthesize('Salom', 'uz', { voiceId: '', speed: 1 });
+    await tts.synthesize('Salom', 'uz', { voiceId: 'other', speed: 0.9, stability: 0 });
+    const [first, second] = fetch.mock.calls as [string, { body: string }][];
+    expect(first![0]).toContain('/voiceU?');
+    expect(JSON.parse(first![1].body)).not.toHaveProperty('voice_settings');
+    expect(second![0]).toContain('/other?');
+    expect(JSON.parse(second![1].body)).toMatchObject({ voice_settings: { speed: 0.9, stability: 0 } });
+  });
+
+  it('works with the three short names of the environment', () => {
+    const three = { ELEVENLABS_API_KEY: 'k', ELEVENLABS_VOICE_ID: 'v1', ELEVENLABS_MODEL_ID: 'eleven_v3' };
+    const { textToSpeech, speechToText } = createAdapters(loadEnv(three));
+    expect(textToSpeech?.id).toBe('elevenlabs:eleven_v3');
+    expect(textToSpeech?.voiceFor('uz')).toBe('v1');
+    // Recordings of visitors are sent to nobody who was not chosen for that.
+    expect(speechToText).toBeNull();
+    expect(providerChoice(loadEnv({ ELEVENLABS_API_KEY: 'k' }), 'text-to-speech').missing).toContain(
+      'AI_TTS_VOICE_UZ',
+    );
+    const azure = loadEnv({ ...three, AI_TTS_PROVIDER: 'azure', AI_TTS_REGION: 'r', AI_TTS_API_KEY: 'a' });
+    expect(createAdapters(azure).textToSpeech?.id).toBe('azure:neural');
+    expect(speaksUzbek('eleven_v4_turbo')).toBe(true);
+    expect(speaksUzbek('eleven_multilingual_v2')).toBe(false);
+  });
+
   it('recognises in the language of the conversation', async () => {
     const fetch = stubFetch(200, JSON.stringify({ text: ' Salom. ' }));
     await expect(new ElevenLabsSpeechToText('k').transcribe(Buffer.alloc(4), 'uz')).resolves.toBe('Salom.');

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ROOM_REGISTRY, SCENE_REGISTRY } from '@itla/scene-config';
+import { SCENE_REGISTRY } from '@itla/scene-config';
 import {
   AGE_BANDS,
   ExperienceSchema,
@@ -11,6 +11,7 @@ import {
 } from '@itla/shared-types';
 import { z } from 'zod';
 import type { CourseEntry, TurnInput } from './draft';
+import type { RoomText } from '../tour/rooms.service';
 import { courseFacts } from './phrases';
 import { recommend } from './recommend';
 
@@ -30,7 +31,10 @@ export const MODEL_ACTIONS = [
 /** Things in the building that have a card of their own; the model may only point at these. */
 export const SHOWN_OBJECTS = SCENE_REGISTRY.flatMap((scene) =>
   scene.interactiveObjects.flatMap(({ id, interaction }) =>
-    interaction?.type === 'inspect' ? [{ id, sceneId: scene.id, ...interaction }] : [],
+    interaction?.type === 'inspect'
+      ? // Several rooms have a screen, so the name of an object includes its room.
+        [{ key: `${scene.id}/${id}`, id, sceneId: scene.id, place: scene.title, ...interaction }]
+      : [],
   ),
 );
 
@@ -43,7 +47,7 @@ export const ModelAnswerSchema = z.strictObject({
     z.strictObject({
       type: z.enum(MODEL_ACTIONS),
       room: z.union([RoomIdSchema, z.null()]),
-      object: z.union([z.enum(SHOWN_OBJECTS.map((o) => o.id)), z.null()]),
+      object: z.union([z.enum(SHOWN_OBJECTS.map((o) => o.key)), z.null()]),
       course: z.union([z.string(), z.null()]),
     }),
   ),
@@ -67,9 +71,11 @@ export const MODEL_ANSWER_JSON_SCHEMA = (() => {
  * The fixed rules. Written by developers, never by visitors or documents. The notes of the academy are added below them
  * and cannot replace them.
  */
-export function systemPrompt(extraInstructions: string): string {
-  const rooms = ROOM_REGISTRY.map((r) => `- ${r.id}: ${r.name.en}. ${r.description.en}`).join('\n');
-  const objects = SHOWN_OBJECTS.map((o) => `- ${o.id}: ${o.title.en}. ${o.text.en}`).join('\n');
+export function systemPrompt(texts: readonly RoomText[], extraInstructions: string): string {
+  const rooms = texts.map((r) => `- ${r.id}: ${r.name.en}. ${r.description.en}`).join('\n');
+  const objects = SHOWN_OBJECTS.map((o) => `- ${o.key}: ${o.title.en} in ${o.place.en}. ${o.text.en}`).join(
+    '\n',
+  );
   return `You are the virtual receptionist of IT LIVE academy, an IT school. You stand at the reception inside a 3D copy of the real academy on its website and talk with visitors: mostly parents looking for a course for their child, and future students.
 
 # Who you are
@@ -98,6 +104,7 @@ Record what the visitor has told you in "needs", and null or an empty list for t
 # The building
 These rooms exist in the 3D academy, and no others:
 ${rooms}
+<context> says where the visitor is. "This room" means that place. The purpose of a room or an object that is not written here is not known: say that an administrator can tell more.
 If somebody asks for another room, say that the 3D academy has no room with that name and offer a real one or the tour.
 These things can be pointed out:
 ${objects}

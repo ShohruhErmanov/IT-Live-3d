@@ -103,7 +103,8 @@ describe('receptionist without a language model', () => {
     expect(hidden.text).toContain('administrator');
     expect(hidden.text).not.toMatch(/555/);
     const { body } = await api.client().get('/courses?locale=uz');
-    expect(JSON.stringify(body)).not.toMatch(/555|maxfiy/);
+    // Without the random ids, which contain any three digits now and then.
+    expect(JSON.stringify(body).replace(/[0-9a-f-]{36}/g, '')).not.toMatch(/555|maxfiy/);
   });
 
   it('does not claim a course that is not published', async () => {
@@ -155,21 +156,19 @@ describe('receptionist without a language model', () => {
     expect(missing.text).toContain('Scratch xonasi (5)');
   });
 
-  it('explains the stops of the tour with the reviewed text and keeps it in the conversation', async () => {
-    const client = api.client();
-    const { id, say } = await client.talk();
-    const stop = await client.post(`/conversations/${id}/tour-stops`, { stopId: 'scratch-room' });
-    expect(stop.status).toBe(200);
-    expect(stop.body.data.actions[0].text).toContain('5 raqamli Scratch xonasi');
-    expect(stop.body.data.actions[1]).toMatchObject({ type: 'PLAY_ANIMATION', animation: 'pointing' });
-    expect(await api.db.message.count({ where: { conversationId: id, id: stop.body.data.turnId } })).toBe(1);
-    expect((await client.post(`/conversations/${id}/tour-stops`, { stopId: 'server-room' })).status).toBe(
-      404,
-    );
-    expect(
-      (await api.client().post(`/conversations/${id}/tour-stops`, { stopId: 'entrance' })).status,
-    ).toBeGreaterThanOrEqual(401);
-    expect((await say('Rahmat')).text).toBeTruthy();
+  it('keeps rooms and courses apart and knows the room of the visitor', async () => {
+    const { say } = await api.client().talk();
+    const room = async (text: string) =>
+      (await say(text)).actions.find((x: { type: string }) => x.type === 'NAVIGATE_TO_ROOM')?.roomId;
+    expect(await room("Google xonasini ko'rsating")).toBe('google-room');
+    expect(await room('Direktor xonasiga olib boring')).toBe('room-7');
+    expect(await room("12-xonani ko'rsating")).toBeUndefined();
+    expect(await room('Claude nima ekanini ayting')).toBeUndefined();
+    const here = await say('Bu xona nima uchun?', { roomId: 'meta-room' });
+    expect(here.text).toContain('Meta xonasi (9)');
+    expect(here.text).toContain('administratoridan');
+    for (const question of ['Hozir qaysi xonadamiz?', 'В какой мы комнате?', 'Which room are we in?'])
+      expect((await say(question, { roomId: 'meta-room' })).text, question).toContain('Meta');
   });
 
   it('follows the language of the visitor until one is chosen', async () => {

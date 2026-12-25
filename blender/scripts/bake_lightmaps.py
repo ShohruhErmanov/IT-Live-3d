@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 from itla_lib.web import LIGHT_UV, UNBAKED, ZONES, add_light_uv, fingerprint, joined, select  # noqa: E402
 
-SIZE = {"exterior": 2048, "stairs": 1024, "hall": 2048, "study-room": 2048, "kitchen": 1024, "back-rooms": 1024}
+SIZE = {"exterior": 2048, "stairs": 1024, "hall": 2048, "study-room": 2048, "kitchen": 1024, "rooms-south": 2048, "rooms-east": 2048, "rooms-north": 2048, "back-rooms": 1024}
 # Texel density relative to the rest of the module; the road is huge and evenly lit.
 WEIGHT = {"MAT_Ground_Asphalt": 0.03, "MAT_Ground_Paver": 0.35, "MAT_Metal_Galvanised": 0.3, "MAT_Ground_CurbBrick": 0.3, "MAT_Facade_Graphite": 0.6}
 PAD = 2  # empty texels around every chart

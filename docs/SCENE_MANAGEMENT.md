@@ -76,8 +76,8 @@ already prefetched so the perceived wait is the shader compile only.
 | **Free exploration** | Visitor moves anywhere; salesperson stays reachable via panel                                               | WASD/arrow keys move, mouse drag looks, click floor to walk, click `IO_` objects to interact, `M` opens map | Left virtual joystick moves, right-half swipe looks, tap floor to walk, tap objects (≥ 44 px hit area via screen-space proxy) |
 
 Implemented: both modes. Free exploration with WASD / arrows (left / right arrows turn), Shift to go faster, mouse drag, optional
-mouse lock, joystick and swipe, E or a click for objects. The guided tour (`tour.ts`) walks real routes (`route.ts`). There is no
-salesperson yet, and click-to-walk and the map are not built.
+mouse lock, joystick and swipe, E or a click for objects. The guided tour (`tour.ts`) walks real routes (`route.ts`). The
+receptionist walks ahead ([PHASE_05_GUIDED_TOUR](PHASE_05_GUIDED_TOUR.md)). Click-to-walk and the map are not built.
 
 Keyboard-only and screen-reader path: the room panel lists all rooms and the objects of the current place as
 buttons. Selecting one walks the visitor there.

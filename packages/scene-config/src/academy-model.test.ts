@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCENE_REGISTRY, getScene } from './registry.js';
 import { ROOM_REGISTRY } from './rooms.js';
+import { GUIDED_TOUR } from './tour.js';
 import { ACADEMY_MODULES, type AcademyModule, type WalkArea } from './schema.js';
 import { closestPointInArea, resolveWalk, type WalkPosition, type WalkResult } from './walk.js';
 
@@ -102,20 +103,20 @@ function samples(area: WalkArea): WalkPosition[] {
   return points;
 }
 
-/** Closed or folded glass doors stand in these passages; the visitor walks through the leaf. */
-const DOOR_PASSAGES = new Set([
-  'entrance-door',
-  'study-room-passage',
-  'study-room-door',
-  'kitchen-door',
-  // overlaps with the doors above
-  'porch',
-  'vestibule',
-  'kitchen-corridor',
-]);
-const DOOR_MATERIAL = /Glass|Chrome|Brand|Sign/;
+/** The leaves of the glass doors swing open in the browser, so their closed position is no obstacle. */
+const LEAVES = [
+  { min: [-2.862, 0, 7.78], max: [-1.199, 2.165, 7.96] },
+  ...(
+    JSON.parse(readFileSync(new URL('../../../blender/exports/doors.json', import.meta.url), 'utf8')) as {
+      box: { min: number[]; max: number[] };
+    }[]
+  ).map(({ box }) => box),
+];
+const isLeaf = (t: Triangle) =>
+  LEAVES.some(({ min, max }) => t.every((v, i) => v >= min[i % 3]! - 1e-3 && v <= max[i % 3]! + 1e-3));
 
-const triangles = ACADEMY_MODULES.flatMap(readTriangles);
+const surfaces = ACADEMY_MODULES.flatMap(readTriangles);
+const triangles = surfaces.filter(({ triangle }) => !isLeaf(triangle));
 type Surface = (typeof triangles)[number];
 const near = (from: Surface[], p: WalkPosition, reach: number, below = 0.4, above = 1.8) =>
   from.filter(({ triangle: t }) => {
@@ -131,63 +132,58 @@ const near = (from: Surface[], p: WalkPosition, reach: number, below = 0.4, abov
 
 const allAreas = SCENE_REGISTRY.flatMap((scene) => scene.walkAreas.map((area) => ({ scene, area })));
 
+/** Something is in the way; the object itself may start up to 25 cm before its middle. */
+const isBlocked = (eye: WalkPosition, [x, y, z]: readonly [number, number, number]) => {
+  const length = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+  const d = { x: (x - eye.x) / length, y: (y - eye.y) / length, z: (z - eye.z) / length };
+  const middle = { x: (eye.x + x) / 2, y: (eye.y + y) / 2, z: (eye.z + z) / 2 };
+  return near(triangles, middle, length / 2 + 0.1, length, length).some(
+    ({ triangle, material }) => !/Glass_Clear|Tinted/.test(material) && hit(eye, d, triangle) < length - 0.25,
+  );
+};
+
 describe('academy model', () => {
   it('has an exported file for every module', () => {
     for (const id of ACADEMY_MODULES) expect(existsSync(url(id)), id).toBe(true);
   });
 
-  it.each(allAreas.map(({ area }) => [area.id, area] as const))(
-    'walk area "%s" is free space',
-    (id, area) => {
-      const problems = new Set<string>();
-      const points = samples(area);
-      const middle = points[Math.floor(points.length / 2)]!;
-      const radius = Math.max(...points.map((p) => Math.hypot(p.x - middle.x, p.z - middle.z))) + 0.2;
-      const candidates = near(triangles, middle, radius, 5, 6);
-      for (const p of points) {
-        const around = near(candidates, p, 0.15);
-        const at = `${p.x.toFixed(2)}, ${(-p.z).toFixed(2)}`;
-        // Several probes, because a single ray can fall between two bars of the street grate.
-        const support = Math.min(
-          ...[-0.04, 0.001, 0.04].flatMap((offset) => {
-            const knee = { x: p.x + offset, y: p.y + 0.6, z: p.z + 0.001 };
-            return around.map((a) => hit(knee, { x: 0, y: -1, z: 0 }, a.triangle));
-          }),
-        );
-        const gap = 0.6 - support;
-        if (Math.abs(gap) > 0.14) problems.add(`floor off by ${gap.toFixed(2)} m at ${at}`);
-        for (const height of [0.45, 0.8, 1.2, 1.6]) {
-          const eye = { x: p.x, y: p.y + height, z: p.z };
-          for (let k = 0; k < 16; k++) {
-            const a = (k * Math.PI) / 8;
-            const d = { x: Math.cos(a), y: 0, z: Math.sin(a) };
-            for (const { triangle, material } of around) {
-              if (DOOR_PASSAGES.has(id) && DOOR_MATERIAL.test(material)) continue;
-              if (hit(eye, d, triangle) < 0.15) problems.add(`${material} at ${at} height ${height}`);
-            }
+  it.each(allAreas.map(({ area }) => [area.id, area] as const))('walk area "%s" is free space', (_, area) => {
+    const problems = new Set<string>();
+    const points = samples(area);
+    const middle = points[Math.floor(points.length / 2)]!;
+    const radius = Math.max(...points.map((p) => Math.hypot(p.x - middle.x, p.z - middle.z))) + 0.2;
+    const candidates = near(triangles, middle, radius, 5, 6);
+    for (const p of points) {
+      const around = near(candidates, p, 0.15);
+      const at = `${p.x.toFixed(2)}, ${(-p.z).toFixed(2)}`;
+      // Several probes, because a single ray can fall between two bars of the street grate.
+      const support = Math.min(
+        ...[-0.04, 0.001, 0.04].flatMap((offset) => {
+          const knee = { x: p.x + offset, y: p.y + 0.6, z: p.z + 0.001 };
+          return around.map((a) => hit(knee, { x: 0, y: -1, z: 0 }, a.triangle));
+        }),
+      );
+      const gap = 0.6 - support;
+      if (Math.abs(gap) > 0.14) problems.add(`floor off by ${gap.toFixed(2)} m at ${at}`);
+      for (const height of [0.45, 0.8, 1.2, 1.6]) {
+        const eye = { x: p.x, y: p.y + height, z: p.z };
+        for (let k = 0; k < 16; k++) {
+          const a = (k * Math.PI) / 8;
+          const d = { x: Math.cos(a), y: 0, z: Math.sin(a) };
+          for (const { triangle, material } of around) {
+            if (hit(eye, d, triangle) < 0.15) problems.add(`${material} at ${at} height ${height}`);
           }
         }
       }
-      expect([...problems].slice(0, 12)).toEqual([]);
-    },
-  );
+    }
+    expect([...problems].slice(0, 12)).toEqual([]);
+  });
 
   const usable = SCENE_REGISTRY.flatMap((scene) =>
     scene.interactiveObjects.flatMap((object) =>
       object.interaction ? [{ scene, object, interaction: object.interaction }] : [],
     ),
   );
-  /** Something is in the way; the object itself may start up to 25 cm before its middle. */
-  const isBlocked = (eye: WalkPosition, [x, y, z]: readonly [number, number, number]) => {
-    const length = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
-    const d = { x: (x - eye.x) / length, y: (y - eye.y) / length, z: (z - eye.z) / length };
-    const middle = { x: (eye.x + x) / 2, y: (eye.y + y) / 2, z: (eye.z + z) / 2 };
-    return near(triangles, middle, length / 2 + 0.1, length, length).some(
-      ({ triangle, material }) =>
-        !/Glass_Clear|Tinted/.test(material) && hit(eye, d, triangle) < length - 0.25,
-    );
-  };
-
   it.each(
     usable.map(
       ({ scene, object, interaction }) => [`${scene.id}#${object.id}`, scene, object, interaction] as const,
@@ -222,9 +218,9 @@ describe('academy model', () => {
     const floating = usable.filter(({ object }) => {
       const [x, y, z] = object.position;
       if (object.interaction?.type === 'receptionist') return false; // a place in the room, not a thing
-      return near(triangles, { x, y, z }, 0.2, 0.2, 0.2).length === 0;
+      return near(surfaces, { x, y, z }, 0.2, 0.2, 0.2).length === 0;
     });
-    // The glass leaf of the study room stands open: both sides of this door mark the empty doorway.
+    // The glass leaf of the co-working space stands open: both sides of this door mark the empty doorway.
     expect(floating.map(({ scene, object }) => `${scene.id}#${object.id}`)).toEqual([
       'hall#study-room-door',
       'study-room#hall-door',
@@ -289,4 +285,21 @@ describe('academy model', () => {
     expect(position.y).toBeCloseTo(3.8, 1);
     expect(sceneId).toBe('hall');
   });
+});
+
+describe('guided tour in the model', () => {
+  it.each(GUIDED_TOUR.map((stop) => [stop.roomId, stop] as const))(
+    'the visitor sees what is explained in "%s"',
+    (_, stop) => {
+      const scene = getScene(ROOM_REGISTRY.find((room) => room.id === stop.roomId)!.sceneId);
+      const [x, y, z] = scene.entryPoints.find((e) => e.id === stop.entryPointId)!.position;
+      const eye = { x, y: y + scene.camera.eyeHeightM, z };
+      const [gx, gy, gz] = stop.guideAt;
+      expect(isBlocked(eye, [gx, gy + 1.45, gz]), 'guide').toBe(false);
+      for (const { pointAt } of stop.parts) {
+        const object = scene.interactiveObjects.find((o) => o.id === pointAt);
+        if (object) expect(isBlocked(eye, object.position), pointAt).toBe(false);
+      }
+    },
+  );
 });

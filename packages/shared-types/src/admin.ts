@@ -38,17 +38,31 @@ export type StaffProfile = z.infer<typeof StaffProfileSchema>;
 
 // ---- Settings --------------------------------------------------------------------------------------------------------
 
-export const ReceptionistSettingsSchema = z.strictObject({
-  enabled: z.boolean(),
-  /** Off = guided mode even if a provider is configured. */
-  aiEnabled: z.boolean(),
-  voiceEnabled: z.boolean(),
-  locales: z.array(LocaleSchema).min(1).max(3),
-  /** Notes on tone and emphasis. They are added below the fixed rules and cannot change them. */
-  extraInstructions: z.string().trim().max(4000),
-  /** Model turns per day for all visitors together; protects against cost abuse. */
-  dailyAiTurns: z.number().int().min(0).max(100_000),
-});
+/** Steadiness of the voice. ElevenLabs v3 accepts only these three values. */
+export const VOICE_STABILITY = [0, 0.5, 1] as const;
+
+export const ReceptionistSettingsSchema = z
+  .strictObject({
+    enabled: z.boolean(),
+    /** Off = guided mode even if a provider is configured. */
+    aiEnabled: z.boolean(),
+    voiceEnabled: z.boolean(),
+    locales: z.array(LocaleSchema).min(1).max(3),
+    /** Language in which the site greets somebody who has not chosen one. */
+    defaultLocale: LocaleSchema,
+    /** Voice of the provider for all languages; empty = the voices named in the environment. An id, never a key. */
+    voiceId: z.string().regex(/^[A-Za-z0-9:-]{0,100}$/),
+    voiceSpeed: z.number().min(0.7).max(1.2),
+    voiceStability: z.union(VOICE_STABILITY.map((v) => z.literal(v))),
+    /** Notes on tone and emphasis. They are added below the fixed rules and cannot change them. */
+    extraInstructions: z.string().trim().max(4000),
+    /** Model turns per day for all visitors together; protects against cost abuse. */
+    dailyAiTurns: z.number().int().min(0).max(100_000),
+  })
+  .refine((s) => s.locales.includes(s.defaultLocale), {
+    path: ['defaultLocale'],
+    message: 'The default language is switched off.',
+  });
 export type ReceptionistSettings = z.infer<typeof ReceptionistSettingsSchema>;
 
 export const PROVIDER_KINDS = ['llm', 'embedding', 'speech-to-text', 'text-to-speech'] as const;

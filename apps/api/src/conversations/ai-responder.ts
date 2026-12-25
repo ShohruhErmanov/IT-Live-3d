@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ROOM_REGISTRY } from '@itla/scene-config';
 import { ASSISTANT_LIMITS, type AssistantAction } from '@itla/shared-types';
 import { AI_ADAPTERS, ProviderError, type AiAdapters } from '../ai/ai.types';
 import { UsageService } from '../ai/usage.service';
@@ -17,9 +16,6 @@ import {
 import { findUnsupportedClaim } from './answer-check';
 import { courseSource, documentSource, type Draft, type TurnInput } from './draft';
 
-/** Facts about the building that an answer may repeat without citing a source, e.g. "room 5". */
-const BUILDING = ROOM_REGISTRY.flatMap((r) => [...Object.values(r.name), ...Object.values(r.description)]);
-
 /** One model call per message: no loop and no tools the model could run itself. */
 @Injectable()
 export class AiResponder {
@@ -34,7 +30,7 @@ export class AiResponder {
     const sources = collectSources(input);
     const output = await this.usage.track('LLM', llm.id, async () => {
       const { output: value, usage } = await llm.generate({
-        system: systemPrompt(extraInstructions),
+        system: systemPrompt(input.rooms, extraInstructions),
         history: input.history,
         prompt: turnPrompt(input, sources),
         schema: MODEL_ANSWER_JSON_SCHEMA,
@@ -66,7 +62,8 @@ export class AiResponder {
         mentioned: [
           input.text,
           ...input.history.filter((m) => m.role === 'visitor').map((m) => m.text),
-          ...BUILDING,
+          // Facts about the building may be repeated without citing a source, e.g. "room 5".
+          ...input.rooms.flatMap((r) => [...Object.values(r.name), ...Object.values(r.description)]),
         ],
       },
       input.locale,
@@ -106,7 +103,7 @@ function toActions(answer: ModelAnswer, sources: readonly PromptSource[]): Assis
       case 'show_room_info':
         return room ? [{ type: 'SHOW_ROOM_INFO', roomId: room }] : [];
       case 'show_object': {
-        const shown = SHOWN_OBJECTS.find((o) => o.id === object);
+        const shown = SHOWN_OBJECTS.find((o) => o.key === object);
         return shown ? [{ type: 'FOCUS_OBJECT', sceneId: shown.sceneId, objectId: shown.id }] : [];
       }
       case 'show_course':

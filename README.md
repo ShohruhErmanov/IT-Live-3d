@@ -2,10 +2,10 @@
 
 Interactive 3D virtual academy with an AI-powered first-contact salesperson (Uzbek / Russian / English).
 
-> **Status: Phase 04** ([report](docs/PHASE_04_AI_RECEPTIONIST_FINAL_REPORT.md)): a walkable model of the real academy, reconstructed from photos
-> ([Phase 02](docs/PHASE_02_3D_RECONSTRUCTION_REPORT.md)), a guided tour ([Phase 03](docs/PHASE_03_INTERACTIVE_3D_REPORT.md)), and a virtual
-> receptionist with an admin app. Without provider keys the receptionist answers by fixed rules from approved texts. She stands in
-> the academy as a 3D figure. The repository holds **no academy data** (courses, prices, schedules): staff enter it in the admin app.
+> **Status: Phase 05** ([report](docs/PHASE_05_FINAL_REPORT.md)): a walkable model of the real academy, reconstructed from photos and videos,
+> and a virtual receptionist who walks through all rooms with the visitor and explains them ([guided tour](docs/PHASE_05_GUIDED_TOUR.md)), with an
+> admin app. Without provider keys she answers by fixed rules from approved texts and speaks in subtitles. The repository holds **no
+> academy data** (courses, prices, schedules): staff enter it in the admin app.
 
 ## Repository
 
@@ -67,6 +67,7 @@ Language model, voice and semantic search are switched on with the `AI_*` variab
 ```powershell
 pnpm blender:diagnose   # headless Blender: version, glTF exporter, units, naming, extras, axes, GLB structure
 pnpm validate:glb       # Khronos glTF-Validator on blender/exports
+pnpm voice:test         # speaks difficult Uzbek sentences with the voice from .env, for a listening test
 ```
 
 ## Quality gates

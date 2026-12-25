@@ -19,6 +19,7 @@ export const INTENTS = [
   'back-to-reception',
   'tour',
   'room',
+  'this-room',
   'unknown-room',
   'booking',
   'certificate',
@@ -44,6 +45,8 @@ const RULES: Partial<Record<Intent, RegExp>> = {
   'back-to-reception':
     /re[sc]ep(?:sh|t|ts)\p{L}* ?\p{L}* qayt|(?:вернуться|вернемся|обратно|назад).*(?:ресепш|рецепш)|back to (?:the )?reception/u,
   tour: /sayohat|aylanib chiq|aylantir|virtual ko'rsat|akademiyani (?:virtual )?ko'rsat|экскурси|виртуальн\p{L}* тур|покаж\p{L}* академи|(?:virtual|guided) tour|\btour\b|show me (?:around|the academy)/u,
+  'this-room':
+    /(?:bu|shu) (?:xona|yer|joy)|qaysi (?:xona|joy)da(?:man|miz)|(?:в как\p{L}* (?:мы |я )?(?:комнат|кабинет))|(?:which|what) room (?:is this|are we|am i)|qayerda(?:man|miz)|(?:эт[аоу]|этой) (?:за )?(?:комнат|кабинет|мест|помещен)|где (?:я|мы)(?!\p{L})|(?:this|the current) (?:room|place)|where (?:am i|are we)/u,
   booking:
     /sinov dars|yozil|ro'yxatdan|ro'yxatga|пробн|записат|запиш|запись на|trial|sign (?:me |us )?up|enrol|register/,
   certificate: /sertifikat|diplom|guvohnoma|сертификат|диплом|certificate|diploma/,
@@ -63,13 +66,36 @@ const RULES: Partial<Record<Intent, RegExp>> = {
   goodbye: /^(?:xayr|ko'rishguncha|sog' bo'ling|пока(?!\p{L})|до свидан|всего добр|bye|goodbye|see you)/u,
 };
 
+/**
+ * "Scratch xonasi", "комната Scratch", "room 5". The name alone is not enough: Scratch is also a course, and Claude, Google
+ * and the others are products that visitors ask about.
+ */
+const named = (name: string, number: number) =>
+  new RegExp(
+    `(?:${name}) (?:xona|room|комнат)|(?:комнат|кабинет|класс)\\p{L}* (?:${name})|` +
+      `(?<!\\d)${number}[ -]*(?:chi )?(?:raqamli )?xona|(?:комнат|кабинет)\\p{L}* (?:номер |№ ?)?${number}(?!\\d)|room (?:number )?${number}(?!\\d)`,
+    'u',
+  );
+
 /** How visitors call the rooms. Only rooms of the registry can be found, so an invented one never matches. */
 const ROOM_NAMES: readonly (readonly [RoomId, RegExp])[] = [
   ['reception', /re[sc]ep(?:sh|t|ts)|ресепш|рецепш/],
-  ['hr-room', /\bhr\b|kadrlar|отдел кадров/],
-  ['scratch-room', /scratch xona|scratch room|комнат\p{L}* scratch|5-? ?xona|комнат\p{L}* 5|room 5/u],
-  ['claude-room', /claude|2-? ?xona|комнат\p{L}* 2|room 2/u],
-  ['room-7', /7-? ?xona|комнат\p{L}* 7|room 7/u],
+  ['hr-room', /\bhr\b|kadrlar|отдел\p{L}* кадров/u],
+  ['claude-room', named('claude|клод', 2)],
+  ['apple-room', named('apple|эппл', 3)],
+  ['scratch-room', named('scratch|скретч', 5)],
+  ['microsoft-room', named('microsoft|майкрософт', 6)],
+  [
+    'room-7',
+    new RegExp(
+      `${named('direktor|director|директор\\p{L}*', 7).source}|кабинет\\p{L}* директор|director's office`,
+      'u',
+    ),
+  ],
+  ['room-8', named('sakkizinchi|восьм\\p{L}*|eighth', 8)],
+  ['meta-room', named('meta|мета', 9)],
+  ['google-room', named('google|гугл', 10)],
+  ['openai-room', named('openai|open ai', 11)],
   [
     'study-room',
     /kovorking|koworking|coworking|co-working|коворкинг|o'quv xona|учебн\p{L}* комнат|study room|classroom/u,

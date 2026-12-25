@@ -7,7 +7,7 @@ import hashlib
 import bpy
 import numpy as np
 
-ZONES = ["exterior", "stairs", "hall", "study-room", "kitchen", "back-rooms"]
+ZONES = ["exterior", "stairs", "hall", "study-room", "kitchen", "rooms-south", "rooms-east", "rooms-north", "back-rooms"]
 LIGHT_UV = "UVLight"
 # No lightmap: clear glass and pure metals have no diffuse light to store, leaves are smaller than a lightmap texel,
 # and the luminaires glow by themselves.

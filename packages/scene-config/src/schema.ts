@@ -8,7 +8,21 @@ import { LocalizedTextSchema, RoomIdSchema, SceneIdSchema, SceneObjectIdSchema }
 const Vec3Schema = z.tuple([z.number(), z.number(), z.number()]);
 
 /** GLB modules exported by `pnpm academy:3d` to `blender/exports/rooms/<module>.glb`. */
-export const ACADEMY_MODULES = ['exterior', 'stairs', 'hall', 'study-room', 'kitchen', 'back-rooms'] as const;
+export const ACADEMY_MODULES = [
+  'exterior',
+  'stairs',
+  'hall',
+  'study-room',
+  'kitchen',
+  /** Claude, Apple */
+  'rooms-south',
+  /** Scratch, Microsoft */
+  'rooms-east',
+  /** Google, Meta, Director */
+  'rooms-north',
+  /** Plain volumes behind the glass of rooms that nobody has filmed. */
+  'back-rooms',
+] as const;
 export const AcademyModuleSchema = z.enum(ACADEMY_MODULES);
 export type AcademyModule = z.infer<typeof AcademyModuleSchema>;
 
@@ -139,7 +153,7 @@ export const ROOM_CATEGORIES = [
   'unspecified',
 ] as const;
 
-/** A room of the academy as visitors know it. Several rooms can belong to one scene (rooms 0, 1, 2, 5, 7 are fronts in the hall). */
+/** A room of the academy as visitors know it. Several rooms can belong to one scene (rooms 0, 1, 8 and 11 are fronts in the hall). */
 export const RoomSchema = z.object({
   id: RoomIdSchema,
   name: LocalizedTextSchema,
@@ -157,13 +171,22 @@ export const RoomSchema = z.object({
 });
 export type Room = z.infer<typeof RoomSchema>;
 
-export const TourStopSchema = z.object({
-  id: SceneObjectIdSchema,
-  roomId: SceneObjectIdSchema,
-  /** Where the receptionist stands while she explains the stop, feet on the floor; beside the view, not in front of it. */
-  guideAt: Vec3Schema,
-  /** At most three sentences (docs/UX_FLOWS.md §4). */
+/** One or two sentences that are spoken in one go, and what the guide points at meanwhile. */
+export const TourPartSchema = z.object({
   text: LocalizedTextSchema,
+  /** Usable object of the scene of the stop. */
+  pointAt: SceneObjectIdSchema.optional(),
+});
+export type TourPart = z.infer<typeof TourPartSchema>;
+
+export const TourStopSchema = z.object({
+  /** The same as the id of the room: every room is explained once. */
+  roomId: RoomIdSchema,
+  /** Entry point of the scene from which the visitor looks at the room. */
+  entryPointId: SceneObjectIdSchema,
+  /** Where the guide stands while explaining, feet on the floor; beside the view, not in front of it. */
+  guideAt: Vec3Schema,
+  parts: z.array(TourPartSchema).min(1).max(4),
 });
 export type TourStop = z.infer<typeof TourStopSchema>;
 

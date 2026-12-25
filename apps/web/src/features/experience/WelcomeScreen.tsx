@@ -1,5 +1,6 @@
 import { t } from '../../i18n/messages';
 import { useExperienceStore } from '../../state/experience-store';
+import { useReceptionistStore } from '../receptionist/receptionist-store';
 import { ControlsHelp } from './ControlsHelp';
 import { PRIMARY, SECONDARY } from './controls';
 
@@ -13,6 +14,7 @@ interface Props {
 export function WelcomeScreen({ ready, progress }: Props) {
   const locale = useExperienceStore((s) => s.locale);
   const start = useExperienceStore((s) => s.start);
+  const { startSound } = useReceptionistStore.getState();
   const percent = Math.round(progress * 100);
 
   return (
@@ -30,7 +32,14 @@ export function WelcomeScreen({ ready, progress }: Props) {
             <button type="button" className={`${PRIMARY} px-6 text-base`} onClick={() => start('free')}>
               {t(locale, 'startFree')}
             </button>
-            <button type="button" className={`${SECONDARY} px-6 text-base`} onClick={() => start('guided')}>
+            <button
+              type="button"
+              className={`${SECONDARY} px-6 text-base`}
+              onClick={() => {
+                startSound();
+                start('guided');
+              }}
+            >
               {t(locale, 'startTour')}
             </button>
           </div>

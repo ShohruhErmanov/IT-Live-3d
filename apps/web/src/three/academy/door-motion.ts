@@ -1,12 +1,11 @@
 import { MathUtils } from 'three';
+import { guide } from '../guide/guide';
+import type { Doorway } from '../guide/guide-walker';
 import { visitor } from '../navigation/visitor';
 import type { DoorLeaf } from './prepare-module';
 
-/** Middle of each doorway in plan. */
-const DOORWAYS: Record<string, readonly [x: number, z: number]> = {
-  'main-entrance': [-2.03, 7.87],
-  'kitchen-door': [-7.54, -0.95],
-};
+/** How far the leaves that can be seen stand open. The guide waits for them; a door that is not drawn stops nobody. */
+export const doorways = new Map<DoorLeaf, Doorway>();
 
 interface Walker {
   x: number;
@@ -15,8 +14,12 @@ interface Walker {
   velocityZ: number;
 }
 
-/** Someone this close is about to pass. */
-const NEAR_M = 1.5;
+/** Someone who stands this close wants to pass. */
+const NEAR_M = 1.1;
+/** Nobody closes a door on a person. */
+const INSIDE_M = 0.8;
+/** People who walk past at a larger distance are not going through. */
+const PASSING_M = 0.8;
 /** Someone walking towards the door from here gets it opened in time. */
 const APPROACH_M = 3.2;
 
@@ -28,18 +31,28 @@ export function isDoorNeeded(walker: Walker, x: number, z: number): boolean {
   const dx = x - walker.x;
   const dz = z - walker.z;
   const distance = Math.hypot(dx, dz);
-  if (distance < NEAR_M) return true;
+  if (distance < INSIDE_M) return true;
   if (distance > APPROACH_M) return false;
-  const towards = (dx * walker.velocityX + dz * walker.velocityZ) / distance;
-  return towards > 0.4;
+  const speed = Math.hypot(walker.velocityX, walker.velocityZ);
+  if (speed < 0.2) return distance < NEAR_M;
+  const towards = (dx * walker.velocityX + dz * walker.velocityZ) / speed;
+  const beside = Math.abs(dx * walker.velocityZ - dz * walker.velocityX) / speed;
+  return towards > 0 && beside < PASSING_M;
+}
+
+/** The module with these doors is no longer shown. */
+export function forgetDoors(doors: readonly DoorLeaf[]): void {
+  for (const door of doors) doorways.delete(door);
 }
 
 /** Moves every leaf a little towards open or closed. Returns true while something still moves. */
 export function swingDoors(doors: readonly DoorLeaf[], dt: number): boolean {
   let moving = false;
-  for (const { doorId, hinge, openAngle } of doors) {
-    const doorway = DOORWAYS[doorId];
-    const target = doorway && isDoorNeeded(visitor, ...doorway) ? openAngle : 0;
+  for (const door of doors) {
+    const { hinge, middle, openAngle } = door;
+    const [x, z] = middle;
+    const target = isDoorNeeded(visitor, x, z) || guide.needsDoor(x, z) ? openAngle : 0;
+    doorways.set(door, { x, z, open: Math.abs(hinge.rotation.y / openAngle) });
     if (Math.abs(hinge.rotation.y - target) < 0.002) {
       hinge.rotation.y = target;
       continue;

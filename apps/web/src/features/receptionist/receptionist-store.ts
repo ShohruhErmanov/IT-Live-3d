@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { AssistantAction, AssistantTurn, ReceptionistConfig, RoomId } from '@itla/shared-types';
-import { GUIDED_TOUR, ROOM_REGISTRY } from '@itla/scene-config';
-import { useExperienceStore } from '../../state/experience-store';
+import { ROOM_REGISTRY, getRoom } from '@itla/scene-config';
+import { tourRoom, useExperienceStore } from '../../state/experience-store';
 import { dispatchExperienceAction } from '../../three/experience-actions';
 import { onExperienceEvent } from '../../three/experience-events';
 import * as api from './api';
@@ -21,7 +21,7 @@ export interface Entry {
   text: string;
   turn?: AssistantTurn;
   /** The message did not arrive; it can be sent again. */
-  failed?: 'NETWORK' | 'RATE_LIMITED';
+  failed?: 'NETWORK' | 'RATE_LIMITED' | 'CONFLICT';
 }
 
 export type RequestForm = Extract<AssistantAction, { type: 'SHOW_BOOKING' | 'REQUEST_ADMIN_HANDOFF' }>;
@@ -38,8 +38,10 @@ interface ReceptionistStore {
   input: string;
   microphone: 'off' | 'asking' | 'recording' | 'recognising';
   voiceProblem: VoiceProblem | null;
-  /** Answers are read aloud. Off until the visitor wants it. */
+  /** Answers and the tour are read aloud. Off until the visitor starts a tour or wants it. */
   soundOn: boolean;
+  /** The visitor has decided about the sound, so a tour does not switch it on again. */
+  soundChosen: boolean;
   form: RequestForm | null;
 
   show: () => void;
@@ -50,26 +52,29 @@ interface ReceptionistStore {
   retry: (entryId: string) => void;
   /** Runs an action the visitor has just pressed. */
   perform: (action: AssistantAction) => void;
-  /** Tells about the stop of the tour where the visitor has just arrived. */
-  explainStop: (stopId: string) => Promise<void>;
   openForm: (form: RequestForm | null) => void;
   toggleMicrophone: () => Promise<void>;
   toggleSound: () => void;
+  /** A tour is meant to be heard; called from the click that starts it. */
+  startSound: () => void;
   stopSpeaking: () => void;
   leave: () => void;
 }
 
 /** How long the figure keeps talking for an answer that is only read. */
 const readingTime = (text: string) => Math.min(9000, 1200 + text.length * 45);
+/** An error stays visible at its message; the receptionist herself is ready again after this time. */
+const ERROR_MS = 5000;
 
 const speechOf = (turn: AssistantTurn) => turn.actions.find((a) => a.type === 'SPEAK')?.text ?? '';
 const gestureOf = (turn: AssistantTurn) =>
   turn.actions.find((a) => a.type === 'PLAY_ANIMATION')?.animation ?? 'talking';
 
-/** Best guess for "this room": rooms that share the hall cannot be told apart, so the hall itself is named. */
+/** What "this room" means: the stop of the tour at which the visitor stands, otherwise the room around them. */
 function currentRoom(): RoomId | undefined {
-  const { started, sceneId } = useExperienceStore.getState();
+  const { started, sceneId, tour } = useExperienceStore.getState();
   if (!started) return undefined;
+  if (tour?.visitorThere && getRoom(tourRoom(tour)).sceneId === sceneId) return tourRoom(tour);
   return ROOM_REGISTRY.find((room) => room.sceneId === sceneId && room.interior === 'modelled')?.id;
 }
 
@@ -93,6 +98,8 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
   let finishTimer: ReturnType<typeof setTimeout> | undefined;
   /** Counts answers, so that a late sound file does not talk over a newer answer. */
   let answers = 0;
+  /** Everything that belongs to one conversation; what arrives after the visitor has left is thrown away. */
+  let visit = new AbortController();
 
   const send = (event: ReceptionistEvent) =>
     set((s) => ({ receptionist: reduceReceptionist(s.receptionist, event) }));
@@ -112,6 +119,8 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
     followLanguage(turn);
     const text = speechOf(turn);
     set((s) => ({ entries: [...s.entries, { id: turn.turnId, from: 'receptionist', text, turn }] }));
+    // The visitor has closed the panel meanwhile: the answer waits there, nobody starts to talk on their own.
+    if (!get().open) return send({ type: 'ANSWER_PREPARED' });
     const start = (audible: boolean) =>
       send({ type: greeting ? 'GREETED' : 'ANSWER_STARTED', gesture: gestureOf(turn), audible });
     // Ending a tour moves nobody, so it needs no second click. Everything that moves the visitor stays a button.
@@ -146,21 +155,27 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
   const deliver = async (entry: Entry) => {
     const { conversationId, receptionist } = get();
     if (!conversationId || receptionist.status === 'processing') return;
+    const { signal } = visit;
+    cancelRecording();
     clearTimeout(finishTimer);
     stopSpeech();
     answers += 1;
     send({ type: 'PROCESSING_STARTED' });
     try {
       const roomId = currentRoom();
-      const turn = await api.sendMessage(conversationId, { text: entry.text, ...(roomId && { roomId }) });
-      if (get().conversationId === conversationId) present(turn, false);
+      const message = { text: entry.text, ...(roomId && { roomId }) };
+      const turn = await api.sendMessage(conversationId, message, signal);
+      if (!signal.aborted) present(turn, false);
     } catch (error) {
-      if (get().conversationId !== conversationId) return;
+      if (signal.aborted) return;
       const code = error instanceof api.ApiError ? error.code : 'NETWORK';
       send({ type: 'FAILED' });
+      finishTimer = setTimeout(() => send({ type: 'RECOVERED' }), ERROR_MS);
       set((s) => ({
         entries: s.entries.map((e) =>
-          e.id === entry.id ? { ...e, failed: code === 'RATE_LIMITED' ? 'RATE_LIMITED' : 'NETWORK' } : e,
+          e.id === entry.id
+            ? { ...e, failed: code === 'RATE_LIMITED' || code === 'CONFLICT' ? code : 'NETWORK' }
+            : e,
         ),
         // Expired or switched off meanwhile: the next opening starts afresh.
         ...((code === 'NOT_FOUND' || code === 'UNAUTHENTICATED' || code === 'FORBIDDEN') && {
@@ -174,13 +189,18 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
     const { conversationId } = get();
     if (!recording || !conversationId) return;
     const current = recording;
+    const { signal } = visit;
     recording = null;
     set({ microphone: 'recognising' });
+    /** Closed, left or written meanwhile: the words would appear in a field where nobody expects them. */
+    const isUnwanted = () => signal.aborted || get().microphone !== 'recognising';
     try {
       const text = await api.transcribe(conversationId, await current.stop());
+      if (isUnwanted()) return;
       if (text) set({ input: text.slice(0, 1000) });
       else set({ voiceProblem: 'nothing-heard' });
     } catch {
+      if (isUnwanted()) return;
       set({ voiceProblem: 'recognition-failed' });
     }
     set({ microphone: 'off' });
@@ -190,7 +210,7 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
   const cancelRecording = () => {
     recording?.cancel();
     recording = null;
-    if (get().microphone === 'recording') set({ microphone: 'off' });
+    if (get().microphone !== 'asking') set({ microphone: 'off' });
     send({ type: 'VISITOR_STOPPED_SPEAKING' });
   };
 
@@ -205,6 +225,7 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
     microphone: 'off',
     voiceProblem: null,
     soundOn: false,
+    soundChosen: false,
     form: null,
 
     show: () => {
@@ -219,17 +240,21 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
       set({ open: false });
     },
     connect: async () => {
+      const { signal } = visit;
       set({ connection: 'connecting', conversationId: null, entries: [], form: null });
       try {
         const config = await api.fetchConfig();
+        if (signal.aborted) return;
         if (!config.enabled) return set({ config, connection: 'disabled' });
         const { conversationId, greeting } = await api.startConversation(
           useExperienceStore.getState().locale,
         );
+        // Left while connecting: without this a greeting would be heard on the start page.
+        if (signal.aborted) return;
         set({ config, conversationId, connection: 'ready' });
         present(greeting, true);
       } catch {
-        set({ connection: 'failed' });
+        if (!signal.aborted) set({ connection: 'failed' });
       }
     },
     setInput: (input) => set({ input }),
@@ -249,28 +274,11 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
       void deliver(again);
     },
     perform: (action) => {
+      // The click that begins a tour is also the one with which the browser allows its sound.
+      if (action.type === 'START_TOUR' || action.type === 'NAVIGATE_TO_ROOM') get().startSound();
       if (!dispatchExperienceAction(action).handled) return;
       // On a phone the panel covers the way the visitor has just asked to be shown.
       if (useExperienceStore.getState().touch) get().hide();
-    },
-    explainStop: async (stopId) => {
-      const stop = GUIDED_TOUR.find((s) => s.id === stopId);
-      const { conversationId, receptionist, microphone } = get();
-      // A question of the visitor comes first; the text of the stop is on the tour card anyway.
-      if (!stop || receptionist.status === 'processing' || microphone !== 'off') return;
-      endAnswer();
-      const answer = answers;
-      try {
-        if (!conversationId) throw new api.ApiError('NOT_FOUND');
-        const turn = await api.explainTourStop(conversationId, stopId);
-        if (answer === answers && get().conversationId === conversationId) present(turn, false);
-      } catch {
-        // Without a conversation there is no voice, but the figure still shows the place.
-        if (answer !== answers) return;
-        send({ type: 'ANSWER_STARTED', gesture: 'pointing', audible: false });
-        const { locale } = useExperienceStore.getState();
-        finishTimer = setTimeout(() => send({ type: 'ANSWER_FINISHED' }), readingTime(stop.text[locale]));
-      }
     },
     openForm: (form) => set({ form }),
     toggleMicrophone: async () => {
@@ -278,11 +286,14 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
       if (microphone === 'recording') return recognise();
       if (microphone !== 'off' || receptionist.status === 'processing') return;
       endAnswer();
+      const { signal } = visit;
       set({ microphone: 'asking', voiceProblem: null });
       try {
         const started = await startRecording(() => void recognise());
         // Closed while the browser was asking for permission.
-        if (!get().open) return started.cancel();
+        // … or written a question instead.
+        if (!get().open || signal.aborted || get().receptionist.status === 'processing')
+          return started.cancel();
         recording = started;
         set({ microphone: 'recording' });
         send({ type: 'VISITOR_STARTED_SPEAKING' });
@@ -294,13 +305,19 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
     },
     toggleSound: () => {
       const soundOn = !get().soundOn;
-      set({ soundOn, voiceProblem: null });
       if (soundOn) unlockSound();
       else endAnswer();
+      set({ soundOn, soundChosen: true, voiceProblem: null });
+    },
+    startSound: () => {
+      if (!get().soundChosen) set({ soundOn: true });
+      if (get().soundOn) unlockSound();
     },
     stopSpeaking: endAnswer,
     leave: () => {
       answers += 1;
+      visit.abort();
+      visit = new AbortController();
       get().hide();
       set({
         connection: 'none',
@@ -308,6 +325,7 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
         entries: [],
         input: '',
         form: null,
+        microphone: 'off',
         receptionist: INITIAL_STATE,
       });
     },
@@ -334,7 +352,6 @@ export function connectToExperience(): () => void {
   const { getState, setState } = useReceptionistStore;
   const stopEvents = onExperienceEvent((event) => {
     if (event.type === 'RECEPTIONIST_CALLED') getState().show();
-    if (event.type === 'TOUR_STOP_REACHED') void getState().explainStop(event.stopId);
   });
   const isGuiding = (tour: { status: string } | null) => tour !== null && tour.status !== 'paused';
   const stopStore = useExperienceStore.subscribe((now, before) => {
@@ -342,8 +359,6 @@ export function connectToExperience(): () => void {
       const type = isGuiding(now.tour) ? 'GUIDING_STARTED' : 'GUIDING_ENDED';
       setState((s) => ({ receptionist: reduceReceptionist(s.receptionist, { type }) }));
     }
-    // Going on, staying or ending: what is said about the stop has become pointless.
-    if (before.tour?.status === 'at-stop' && now.tour?.status !== 'at-stop') getState().stopSpeaking();
     const { conversationId } = getState();
     if (now.locale !== before.locale && conversationId && !followingAnswer) {
       // If this fails the conversation stays in its language; the next message shows it.
