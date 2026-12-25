@@ -17,6 +17,7 @@ it-live-academy-3d/
 ├── docs/               Architecture documentation + ADRs
 ├── infrastructure/     Docker Compose (local); IaC and deployment later
 ├── scripts/            Repository tooling (validation, Blender runner, smoke tests) — Node, no deps beyond root
+├── start.cmd           One-click local start on Windows (runs scripts/start-local.mjs)
 ├── tests/              Cross-workspace tests (E2E, asset, perf) — populated from Phase 02
 ├── .env.example        Environment template (placeholders only)
 ├── eslint.config.js    Single flat ESLint config for all workspaces

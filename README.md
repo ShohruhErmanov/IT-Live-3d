@@ -39,7 +39,10 @@ Copy-Item .env.example .env   # then edit values; never commit .env
 pnpm check           # structure, env, format, lint, typecheck, tests, prisma
 ```
 
-Run the apps:
+After the first setup, double-click `start.cmd` to run everything on Windows: it starts Docker Desktop, the database, the API,
+the admin app and the site, then opens the browser. Closing its window stops the servers; their output is in `logs/`.
+
+Or run the apps one by one:
 
 ```powershell
 pnpm dev:web      # http://localhost:5180
