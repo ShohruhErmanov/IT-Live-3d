@@ -7,7 +7,7 @@ import { guide } from '../../three/guide/guide';
 import { visitor } from '../../three/navigation/visitor';
 import * as api from '../receptionist/api';
 import { connectToExperience, useReceptionistStore } from '../receptionist/receptionist-store';
-import { playSpeech, stopSpeech } from '../receptionist/voice/speech-player';
+import { playSpeech, SoundBlockedError, stopSpeech } from '../receptionist/voice/speech-player';
 import { connectNarrator, subtitleTime, useNarrator } from './narrator';
 
 vi.mock('../receptionist/api', async (original) => ({
@@ -17,8 +17,10 @@ vi.mock('../receptionist/api', async (original) => ({
 vi.mock('../receptionist/voice/speech-player', () => ({
   playSpeech: vi.fn(),
   stopSpeech: vi.fn(),
+  releaseSound: vi.fn(),
   unlockSound: vi.fn(),
   setMuted: vi.fn(),
+  SoundBlockedError: class extends Error {},
   speechLoudness: () => 0,
 }));
 
@@ -29,6 +31,8 @@ const partsOf = (id: RoomId) => GUIDED_TOUR.find((s) => s.roomId === id)!.parts;
 const content = (over: Partial<PublicTour> = {}): PublicTour => ({
   version: 'v1',
   voice: true,
+  speech: 'auto',
+  subtitles: true,
   defaultLocale: 'uz',
   locales: ['uz', 'ru', 'en'],
   rooms: [],
@@ -43,8 +47,9 @@ const arrive = () => {
   tour().arrive(travel.id);
   tour().guideArrived();
 };
+const SOUND = { audio: new ArrayBuffer(4), timing: null, locale: 'uz' } as const;
 /** The sound that is playing now. */
-let end: () => void;
+let end: (heard?: boolean) => void;
 let disconnect: () => void;
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -54,11 +59,11 @@ beforeEach(() => {
   Object.assign(visitor, { x: -5.6, y: 1.1, z: 22 });
   tour().reset();
   useTourContent.setState({ data: content() });
-  useReceptionistStore.setState({ soundOn: true, soundChosen: true, open: false, connection: 'ready' });
-  vi.mocked(api.fetchTourSpeech).mockResolvedValue(new ArrayBuffer(4));
+  useReceptionistStore.setState({ soundOn: true, open: false, connection: 'ready' });
+  vi.mocked(api.fetchTourSpeech).mockResolvedValue(SOUND);
   vi.mocked(playSpeech).mockImplementation((_, onStart) => {
     onStart();
-    return new Promise((resolve) => (end = resolve));
+    return new Promise((resolve) => (end = (heard = true) => resolve(heard)));
   });
   const ends = [connectToExperience(), connectNarrator()];
   disconnect = () => ends.forEach((stop) => stop());
@@ -136,7 +141,7 @@ describe('explanation of a room', () => {
     const interrupted = end;
     narrator().pause();
     expect(stopSpeech).toHaveBeenCalled();
-    expect(chat().receptionist.status).toBe('guiding');
+    expect(chat().receptionist).toMatchObject({ status: 'paused', audible: false });
     interrupted();
     await settle();
     expect(narrator()).toMatchObject({ part: 1, status: 'paused' });
@@ -144,6 +149,41 @@ describe('explanation of a room', () => {
     await settle();
     expect(narrator()).toMatchObject({ part: 1, status: 'playing' });
     expect(playSpeech).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows that the voice is being made, but not for a breath between two sentences', async () => {
+    let deliver!: (sound: typeof SOUND) => void;
+    vi.mocked(api.fetchTourSpeech).mockReturnValue(new Promise((resolve) => (deliver = resolve)));
+    tour().explainRoom('claude-room');
+    arrive();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(chat().receptionist.status).toBe('guiding');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(chat().receptionist).toMatchObject({ status: 'preparing', audible: false });
+    deliver(SOUND);
+    await settle();
+    expect(chat().receptionist).toMatchObject({ status: 'speaking', aboutRoom: true });
+  });
+
+  it('leaves no pause behind when the visitor goes on', async () => {
+    tour().explainRoom('claude-room');
+    arrive();
+    await settle();
+    narrator().pause();
+    tour().endTour();
+    expect(chat().receptionist.status).toBe('idle');
+  });
+
+  it('tells a blocked sound from a missing voice', async () => {
+    vi.mocked(playSpeech).mockRejectedValueOnce(new SoundBlockedError());
+    tour().explainRoom('hall');
+    arrive();
+    await settle();
+    expect(narrator()).toMatchObject({ voiceFailed: true, soundBlocked: true, status: 'playing' });
+    narrator().repeat();
+    await settle();
+    expect(narrator()).toMatchObject({ voiceFailed: false, soundBlocked: false });
+    expect(chat().receptionist.audible).toBe(true);
   });
 
   it('changes the language in the middle of a sentence', async () => {
@@ -211,7 +251,13 @@ describe('questions during the tour', () => {
     tour().explainRoom('claude-room');
     useReceptionistStore.setState({
       open: true,
-      receptionist: { status: 'speaking', guiding: true, gesture: 'talking', audible: true },
+      receptionist: {
+        status: 'speaking',
+        guiding: true,
+        gesture: 'talking',
+        audible: true,
+        aboutRoom: false,
+      },
     });
     arrive();
     await settle();
@@ -244,6 +290,13 @@ describe('the whole tour', () => {
     expect(tour().tour).toMatchObject({ index: 0, status: 'at-stop' });
     await vi.advanceTimersByTimeAsync(1100);
     expect(tour().tour).toMatchObject({ index: 1, status: 'moving' });
+  });
+
+  it('does not go on by itself when the academy does not want that', async () => {
+    useTourContent.setState({ data: content({ speech: 'wait' }) });
+    await begin();
+    narrator().skip();
+    expect(narrator()).toMatchObject({ status: 'finished', autoIn: null });
   });
 
   it('waits for a visitor who looks around, asks something or wants to stay', async () => {

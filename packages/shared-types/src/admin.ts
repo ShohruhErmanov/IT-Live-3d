@@ -38,8 +38,23 @@ export type StaffProfile = z.infer<typeof StaffProfileSchema>;
 
 // ---- Settings --------------------------------------------------------------------------------------------------------
 
+/** Speech models of ElevenLabs that list Uzbek; empty = the one named in the environment. */
+export const SPEECH_MODELS = ['', 'eleven_v4', 'eleven_v4_turbo', 'eleven_v3'] as const;
+
+/** What happens with the voice at a stop of the tour. */
+export const TOUR_SPEECH = [
+  /** Speaks, then goes on to the next room by itself. */
+  'auto',
+  /** Speaks, then waits for the visitor. */
+  'wait',
+  /** Only the text. */
+  'text',
+] as const;
+
 /** Steadiness of the voice. ElevenLabs v3 accepts only these three values. */
 export const VOICE_STABILITY = [0, 0.5, 1] as const;
+
+const GreetingText = z.string().trim().min(1).max(600);
 
 export const ReceptionistSettingsSchema = z
   .strictObject({
@@ -54,6 +69,25 @@ export const ReceptionistSettingsSchema = z
     voiceId: z.string().regex(/^[A-Za-z0-9:-]{0,100}$/),
     voiceSpeed: z.number().min(0.7).max(1.2),
     voiceStability: z.union(VOICE_STABILITY.map((v) => z.literal(v))),
+    voiceModel: z.enum(SPEECH_MODELS),
+    /** How closely the voice keeps to its original, and how much it exaggerates its manner. Not every model uses them. */
+    voiceSimilarity: z.number().min(0).max(1),
+    voiceStyle: z.number().min(0).max(1),
+    /** One per line, "written = spoken". For Uzbek only: it helps with names a voice reads wrongly. */
+    pronunciations: z
+      .string()
+      .trim()
+      .max(4000)
+      .refine((v) => v === '' || v.split('\n').every((line) => /^\s*[^=]+=[^=]+$/.test(line)), {
+        message: 'One word per line: written = spoken.',
+      }),
+    /** The spoken words are also shown while the voice can be heard. Without a voice they are always shown. */
+    subtitles: z.boolean(),
+    tourSpeech: z.enum(TOUR_SPEECH),
+    /** First words of a conversation; null = the standard text. */
+    greeting: z.strictObject({ uz: GreetingText, ru: GreetingText, en: GreetingText }).nullable(),
+    /** How long finished speech of approved texts is kept; 0 = not at all. Answers to visitors are never kept. */
+    speechCacheDays: z.number().int().min(0).max(365),
     /** Notes on tone and emphasis. They are added below the fixed rules and cannot change them. */
     extraInstructions: z.string().trim().max(4000),
     /** Model turns per day for all visitors together; protects against cost abuse. */

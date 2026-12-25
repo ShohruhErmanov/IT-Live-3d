@@ -4,7 +4,15 @@ import { useExperienceStore } from '../../state/experience-store';
 import * as api from './api';
 import { answeredBy, connectToExperience, useReceptionistStore } from './receptionist-store';
 import * as recorder from './voice/recorder';
-import { playSpeech } from './voice/speech-player';
+import {
+  playSpeech,
+  releaseSound,
+  resumeSpeech,
+  SoundBlockedError,
+  stopSpeech,
+  unlockSound,
+  type Sound,
+} from './voice/speech-player';
 
 vi.mock('./api', async (original) => ({
   ...(await original<typeof api>()),
@@ -15,6 +23,7 @@ vi.mock('./api', async (original) => ({
   transcribe: vi.fn(),
   fetchSpeech: vi.fn(),
   fetchTourSpeech: vi.fn(),
+  fetchNotice: vi.fn(),
 }));
 vi.mock('./voice/recorder', async (original) => ({
   ...(await original<typeof recorder>()),
@@ -23,7 +32,12 @@ vi.mock('./voice/recorder', async (original) => ({
 vi.mock('./voice/speech-player', () => ({
   playSpeech: vi.fn(),
   stopSpeech: vi.fn(),
+  pauseSpeech: vi.fn(() => true),
+  resumeSpeech: vi.fn(() => true),
+  releaseSound: vi.fn(),
+  setMuted: vi.fn(),
   unlockSound: vi.fn(),
+  SoundBlockedError: class extends Error {},
   speechLoudness: () => 0,
 }));
 
@@ -40,6 +54,9 @@ const turn = (text: string, ...actions: AssistantAction[]): AssistantTurn => ({
   actions: [{ type: 'SPEAK', text, locale: 'uz' }, ...actions],
   suggestions: [],
 });
+const SOUND: Sound = { audio: new ArrayBuffer(1), timing: null, locale: 'uz' };
+/** The sound that is playing now. */
+let end: () => void;
 const chat = () => useReceptionistStore.getState();
 const tour = () => useExperienceStore.getState();
 let disconnect: () => void;
@@ -57,13 +74,23 @@ beforeEach(async () => {
   });
   vi.mocked(api.startConversation).mockResolvedValue({ conversationId: id, greeting: turn('Salom') });
   vi.mocked(api.setConversationLocale).mockResolvedValue();
+  vi.mocked(api.fetchSpeech).mockResolvedValue(SOUND);
+  vi.mocked(api.fetchNotice).mockResolvedValue(SOUND);
+  vi.mocked(playSpeech).mockImplementation((_, onStart) => {
+    onStart();
+    return new Promise((resolve) => (end = () => resolve(true)));
+  });
   disconnect = connectToExperience();
   chat().show();
-  await vi.waitFor(() => expect(chat().connection).toBe('ready'));
+  await vi.waitFor(() => expect(chat().receptionist.status).toBe('greeting'));
+  end();
+  await vi.waitFor(() => expect(chat().receptionist.status).toBe('idle'));
+  vi.mocked(playSpeech).mockClear();
+  vi.mocked(api.fetchSpeech).mockClear();
 });
 afterEach(() => {
   disconnect();
-  useReceptionistStore.setState({ soundOn: false, soundChosen: false });
+  useReceptionistStore.setState({ soundOn: true, muted: false, voiceProblem: null });
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -80,7 +107,6 @@ describe('conversation', () => {
     expect(tour().tour).toBeNull();
     chat().perform(start);
     expect(tour().tour).toMatchObject({ index: 0, status: 'moving' });
-    expect(chat().soundOn).toBe(true);
     expect(chat().receptionist.guiding).toBe(true);
   });
 
@@ -93,13 +119,14 @@ describe('conversation', () => {
 
   it('is ready again some time after an error', async () => {
     vi.useFakeTimers();
+    chat().toggleSound();
     vi.mocked(api.sendMessage).mockRejectedValueOnce(new api.ApiError('NETWORK'));
     await chat().send('Savol');
     expect(chat().receptionist.status).toBe('error');
     vi.advanceTimersByTime(6000);
     vi.useRealTimers();
     expect(chat().receptionist.status).toBe('idle');
-    expect(chat().entries.at(-1)?.failed).toBe('NETWORK');
+    expect(chat().entries.at(-1)?.failed).toBe('not-sent');
   });
 
   it('greets nobody who has left while the conversation was starting', async () => {
@@ -117,7 +144,6 @@ describe('conversation', () => {
   });
 
   it('keeps an answer that arrives after closing the panel in the conversation, without speaking', async () => {
-    chat().toggleSound();
     let answer!: (value: AssistantTurn) => void;
     vi.mocked(api.sendMessage).mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const sent = chat().send('Savol');
@@ -161,22 +187,25 @@ describe('conversation', () => {
   it('keeps a message that did not arrive and sends it again on request', async () => {
     vi.mocked(api.sendMessage).mockRejectedValueOnce(new api.ApiError('RATE_LIMITED'));
     await chat().send('Savol');
-    expect(chat().entries.at(-1)).toMatchObject({ text: 'Savol', failed: 'RATE_LIMITED' });
-    expect(chat().receptionist.status).toBe('error');
+    expect(chat().entries.at(-1)).toMatchObject({ text: 'Savol', failed: 'too-many' });
     vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
     chat().retry(chat().entries.at(-1)!.id);
     await vi.waitFor(() => expect(chat().entries.at(-1)?.text).toBe('Javob'));
     expect(chat().entries.filter((e) => e.text === 'Savol')).toHaveLength(1);
   });
 
-  it('sends one message at a time', async () => {
+  it('gives up a question for a newer one and answers only that', async () => {
     let answer!: (value: AssistantTurn) => void;
-    vi.mocked(api.sendMessage).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    vi.mocked(api.sendMessage).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     const first = chat().send('Bir');
+    vi.mocked(api.sendMessage).mockResolvedValueOnce(turn('Ikkinchi javob'));
     await chat().send('Ikki');
-    answer(turn('Javob'));
+    expect(vi.mocked(api.sendMessage).mock.calls[0]![2]!.aborted).toBe(true);
+    // It arrives all the same, too late.
+    answer(turn('Birinchi javob'));
     await first;
-    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    expect(chat().entries.map((e) => e.text)).toEqual(['Salom', 'Bir', 'Ikki', 'Ikkinchi javob']);
+    expect(playSpeech).toHaveBeenCalledTimes(1);
   });
 
   it('says so when a prepared answer replaces the model', async () => {
@@ -216,7 +245,6 @@ describe('voice', () => {
     vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
     await chat().send('Savol');
     expect(startRecording).not.toHaveBeenCalled();
-    expect(api.fetchSpeech).not.toHaveBeenCalled();
   });
 
   it('puts recognised speech into the text field without sending it', async () => {
@@ -265,25 +293,23 @@ describe('voice', () => {
     vi.mocked(api.transcribe).mockRejectedValue(new api.ApiError('UPSTREAM_UNAVAILABLE'));
     await chat().toggleMicrophone();
     await chat().toggleMicrophone();
-    expect(chat()).toMatchObject({ voiceProblem: 'recognition-failed', microphone: 'off' });
+    expect(chat()).toMatchObject({ voiceProblem: 'not-understood', microphone: 'off' });
+    await vi.waitFor(() => expect(api.fetchNotice).toHaveBeenCalledWith('not-understood', 'uz'));
     vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
     await chat().send('Savol');
     expect(chat().entries.at(-1)?.text).toBe('Javob');
   });
 
   it('starts to speak with the sound, not with the text, and stops when it ends', async () => {
-    chat().toggleSound();
     let begin!: () => void;
-    let end!: () => void;
-    vi.mocked(api.fetchSpeech).mockResolvedValue(new ArrayBuffer(1));
     vi.mocked(playSpeech).mockImplementation((_data, onStart) => {
       begin = onStart;
-      return new Promise((resolve) => (end = resolve));
+      return new Promise((resolve) => (end = () => resolve(true)));
     });
     vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
     await chat().send('Savol');
     await vi.waitFor(() => expect(playSpeech).toHaveBeenCalled());
-    expect(chat().receptionist.status).toBe('idle');
+    expect(chat().receptionist).toMatchObject({ status: 'preparing', audible: false });
     begin();
     expect(chat().receptionist).toMatchObject({ status: 'speaking', audible: true });
     end();
@@ -291,14 +317,14 @@ describe('voice', () => {
   });
 
   it('is silent and listens when the visitor interrupts, even if the sound arrives later', async () => {
-    chat().toggleSound();
-    let deliver!: (data: ArrayBuffer) => void;
+    let deliver!: (data: Sound) => void;
     vi.mocked(api.fetchSpeech).mockReturnValue(new Promise((resolve) => (deliver = resolve)));
     vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
     await chat().send('Savol');
     vi.mocked(startRecording).mockResolvedValue(recording);
     await chat().toggleMicrophone();
-    deliver(new ArrayBuffer(1));
+    expect(vi.mocked(api.fetchSpeech).mock.lastCall![3].aborted).toBe(true);
+    deliver(SOUND);
     await Promise.resolve();
     await Promise.resolve();
     expect(playSpeech).not.toHaveBeenCalled();
@@ -306,12 +332,81 @@ describe('voice', () => {
   });
 
   it('keeps the written answer when the spoken one fails', async () => {
-    chat().toggleSound();
     vi.mocked(api.fetchSpeech).mockRejectedValue(new api.ApiError('UPSTREAM_UNAVAILABLE'));
     vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
     await chat().send('Savol');
     await vi.waitFor(() => expect(chat().voiceProblem).toBe('speech-failed'));
     expect(chat().entries.at(-1)?.text).toBe('Javob');
+    expect(chat().receptionist).toMatchObject({ status: 'explaining', audible: false });
     expect(playSpeech).not.toHaveBeenCalled();
+  });
+
+  it('says every answer by itself, and nothing in text-only mode', async () => {
+    vi.mocked(api.sendMessage).mockImplementation(() => Promise.resolve(turn('Javob')));
+    await chat().send('Savol');
+    await vi.waitFor(() => expect(chat().receptionist.status).toBe('speaking'));
+    chat().toggleSound();
+    expect(chat().receptionist.status).toBe('idle');
+    await chat().send('Savol');
+    expect(chat().receptionist).toMatchObject({ status: 'explaining', audible: false });
+    expect(api.fetchSpeech).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the old answer when a new question is sent', async () => {
+    vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
+    await chat().send('Savol');
+    await vi.waitFor(() => expect(chat().receptionist.status).toBe('speaking'));
+    const endOld = end;
+    vi.mocked(stopSpeech).mockClear();
+    vi.mocked(api.sendMessage).mockReturnValue(new Promise(() => undefined));
+    void chat().send('Yangi savol');
+    expect(stopSpeech).toHaveBeenCalled();
+    endOld();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(chat().receptionist.status).toBe('processing');
+  });
+
+  it('pauses, goes on and says an answer again without asking the server twice', async () => {
+    vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
+    await chat().send('Savol');
+    await vi.waitFor(() => expect(chat().receptionist.status).toBe('speaking'));
+    chat().pauseSpeaking();
+    expect(chat().receptionist).toMatchObject({ status: 'paused', audible: false });
+    chat().resumeSpeaking();
+    expect(resumeSpeech).toHaveBeenCalled();
+    expect(chat().receptionist.status).toBe('speaking');
+    end();
+    await vi.waitFor(() => expect(chat().receptionist.status).toBe('idle'));
+    chat().replay(chat().entries.at(-1)!.id);
+    await vi.waitFor(() => expect(playSpeech).toHaveBeenCalledTimes(2));
+    expect(api.fetchSpeech).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a blocked sound from a failed voice', async () => {
+    vi.mocked(playSpeech).mockRejectedValueOnce(new SoundBlockedError());
+    vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
+    await chat().send('Savol');
+    await vi.waitFor(() => expect(chat().voiceProblem).toBe('sound-blocked'));
+    chat().replay(chat().entries.at(-1)!.id);
+    expect(unlockSound).toHaveBeenCalled();
+    await vi.waitFor(() => expect(chat().receptionist.status).toBe('speaking'));
+    expect(chat().voiceProblem).toBeNull();
+  });
+
+  it('says that a message did not arrive, with a sentence fetched before', async () => {
+    expect(api.fetchNotice).toHaveBeenCalledExactlyOnceWith('not-sent', 'uz');
+    vi.mocked(api.sendMessage).mockRejectedValueOnce(new api.ApiError('NETWORK'));
+    await chat().send('Savol');
+    await vi.waitFor(() => expect(chat().receptionist.status).toBe('speaking'));
+    expect(api.fetchNotice).toHaveBeenCalledTimes(1);
+    end();
+    await vi.waitFor(() => expect(chat().receptionist.status).toBe('idle'));
+  });
+
+  it('gives everything back when the visitor leaves', () => {
+    chat().leave();
+    expect(releaseSound).toHaveBeenCalled();
+    expect(chat().receptionist.status).toBe('idle');
   });
 });

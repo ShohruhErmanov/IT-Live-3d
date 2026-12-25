@@ -8,12 +8,13 @@ import { guide } from '../../three/guide/guide';
 import { visitor } from '../../three/navigation/visitor';
 import { fetchTourSpeech } from '../receptionist/api';
 import {
+  isBusyAnswering,
   isAnswering,
   reduceReceptionist,
   type ReceptionistEvent,
 } from '../receptionist/receptionist-machine';
 import { useReceptionistStore } from '../receptionist/receptionist-store';
-import { playSpeech, setMuted, stopSpeech } from '../receptionist/voice/speech-player';
+import { playSpeech, SoundBlockedError, stopSpeech, type Sound } from '../receptionist/voice/speech-player';
 
 export type NarratorStatus =
   | 'silent'
@@ -34,7 +35,8 @@ interface NarratorStore {
   pausedBy: 'visitor' | 'question' | null;
   /** The voice of this stop did not come; the text goes on without it. */
   voiceFailed: boolean;
-  muted: boolean;
+  /** … because the browser wants a click first. */
+  soundBlocked: boolean;
   /** Seconds until the tour goes on by itself; null = the visitor decides. */
   autoIn: number | null;
 
@@ -46,24 +48,25 @@ interface NarratorStore {
   /** Ends the explanation; the visitor stays at the stop. */
   skip: () => void;
   stop: () => void;
-  toggleMuted: () => void;
   stayHere: () => void;
 }
 
 const AUTO_ADVANCE_S = 8;
 /** Longer than this nobody waits for a voice; the sentence is then only read. */
 const VOICE_WAIT_MS = 7000;
+/** A shorter gap between two sentences is a breath, a longer one is waiting. */
+const BREATH_MS = 250;
 /** The visitor has begun to look around on their own. */
 const WANDERED_M = 0.6;
 
 /** Comfortable reading speed for a sentence that nobody speaks. */
 export const subtitleTime = (text: string) => Math.max(2500, 900 + text.length * 62);
 
-const sounds = new Map<string, Promise<ArrayBuffer>>();
+const sounds = new Map<string, Promise<Sound>>();
 const KEPT_SOUNDS = 8;
 
 /** Every sentence is fetched once and one ahead, so that there is no gap between two of them. */
-function soundOf(roomId: RoomId, part: number): Promise<ArrayBuffer> | null {
+function soundOf(roomId: RoomId, part: number): Promise<Sound> | null {
   const { data } = useTourContent.getState();
   if (!data?.voice || !useReceptionistStore.getState().soundOn) return null;
   const { locale } = useExperienceStore.getState();
@@ -135,19 +138,26 @@ export const useNarrator = create<NarratorStore>()((set, get) => {
       const start = (audible: boolean) => {
         if (isOld()) return;
         set({ status: 'playing' });
-        tell({ type: 'ANSWER_STARTED', gesture: gestureFor(part), audible });
+        tell({ type: 'ANSWER_STARTED', gesture: gestureFor(part), audible, aboutRoom: true });
       };
       let heard = false;
       if (sound) {
+        const waiting = setTimeout(() => {
+          if (!isOld()) tell({ type: 'SPEECH_REQUESTED' });
+        }, BREATH_MS);
         try {
           const data = await inTime(sound, VOICE_WAIT_MS);
           if (isOld()) return;
-          // Decoding empties the buffer, and the sentence may be said again.
-          await playSpeech(data.slice(0), () => start(true));
+          await playSpeech(data, () => {
+            clearTimeout(waiting);
+            start(true);
+          });
           heard = true;
-        } catch {
+        } catch (error) {
           if (isOld()) return;
-          set({ voiceFailed: true });
+          set({ voiceFailed: true, soundBlocked: error instanceof SoundBlockedError });
+        } finally {
+          clearTimeout(waiting);
         }
       }
       if (isOld()) return;
@@ -166,7 +176,8 @@ export const useNarrator = create<NarratorStore>()((set, get) => {
     tell({ type: 'ANSWER_FINISHED' });
     const { tour } = useExperienceStore.getState();
     const isLast = !tour || tour.single || tour.index === tour.order.length - 1;
-    if (isLast || media('(prefers-reduced-motion: reduce)')) return;
+    const waits = useTourContent.getState().data?.speech === 'wait';
+    if (isLast || waits || media('(prefers-reduced-motion: reduce)')) return;
     const from = { x: visitor.x, z: visitor.z };
     set({ autoIn: AUTO_ADVANCE_S });
     countdown = setInterval(() => {
@@ -191,12 +202,19 @@ export const useNarrator = create<NarratorStore>()((set, get) => {
     status: 'silent',
     pausedBy: null,
     voiceFailed: false,
-    muted: false,
+    soundBlocked: false,
     autoIn: null,
 
     explain: (roomId, start) => {
       halt();
-      set({ roomId, parts: tourStop(roomId).parts, part: 0, voiceFailed: false, autoIn: null });
+      set({
+        roomId,
+        parts: tourStop(roomId).parts,
+        part: 0,
+        voiceFailed: false,
+        soundBlocked: false,
+        autoIn: null,
+      });
       if (start === 'paused') set({ status: 'paused', pausedBy: 'question' });
       else void say(0);
     },
@@ -210,29 +228,31 @@ export const useNarrator = create<NarratorStore>()((set, get) => {
       }
       halt();
       set({ status: 'paused', pausedBy: by });
-      if (by === 'visitor') tell({ type: 'ANSWER_FINISHED' });
+      if (by === 'visitor') tell({ type: 'ANSWER_PAUSED' });
     },
     resume: () => {
-      if (get().status === 'paused') void say(get().part);
+      if (get().status !== 'paused') return;
+      useReceptionistStore.getState().startSound();
+      void say(get().part);
     },
     repeat: () => {
       if (!get().roomId) return;
-      set({ voiceFailed: false });
+      set({ voiceFailed: false, soundBlocked: false });
+      useReceptionistStore.getState().startSound();
       void say(0);
     },
     skip: () => {
       if (get().roomId) finish();
     },
     stop: () => {
-      const wasTalking = get().status === 'playing';
+      const { status } = get();
+      const wasTalking =
+        status === 'playing' ||
+        status === 'loading' ||
+        (status === 'paused' && useReceptionistStore.getState().receptionist.status === 'paused');
       halt();
       set({ roomId: null, parts: [], part: 0, status: 'silent', pausedBy: null, autoIn: null });
       if (wasTalking) tell({ type: 'ANSWER_FINISHED' });
-    },
-    toggleMuted: () => {
-      const muted = !get().muted;
-      set({ muted });
-      setMuted(muted);
     },
     stayHere: () => {
       clearInterval(countdown);
@@ -262,7 +282,8 @@ export function connectNarrator(): () => void {
     if (event.type !== 'TOUR_STOP_REACHED') return;
     const { receptionist, microphone } = useReceptionistStore.getState();
     // A question of the visitor comes first; the explanation waits for its button or for the end of the conversation.
-    const isAsked = receptionist.status === 'processing' || isAnswering(receptionist) || microphone !== 'off';
+    const isAsked =
+      receptionist.status === 'processing' || isBusyAnswering(receptionist) || microphone !== 'off';
     narrator().explain(event.roomId, isAsked ? 'paused' : undefined);
   });
 
@@ -294,10 +315,9 @@ export function connectNarrator(): () => void {
       if (isInterrupted) narrator().pause('question');
     }
     if (now.open && !before.open) {
-      if (isTalking()) {
-        narrator().pause('question');
-        tell({ type: 'ANSWER_FINISHED' });
-      }
+      const isMine = isTalking() || now.receptionist.status === 'paused';
+      if (isTalking()) narrator().pause('question');
+      if (isMine) tell({ type: 'ANSWER_FINISHED' });
       narrator().stayHere();
     }
     // The visitor has closed the conversation: she goes on with the sentence at which she was interrupted.

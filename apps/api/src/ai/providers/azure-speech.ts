@@ -2,6 +2,7 @@ import type { Locale } from '@itla/shared-types';
 import { z } from 'zod';
 import {
   ProviderError,
+  type Speech,
   type SpeechToTextProvider,
   type TextToSpeechProvider,
   type VoiceStyle,
@@ -43,7 +44,7 @@ export class AzureSpeechToText implements SpeechToTextProvider {
         },
         body: new Uint8Array(wav),
       },
-      15_000,
+      { timeoutMs: 15_000, retries: 1 },
     );
     const parsed = RecognitionSchema.safeParse(await response.json().catch(() => null));
     if (!parsed.success || parsed.data.RecognitionStatus === 'Error') {
@@ -67,7 +68,12 @@ export class AzureTextToSpeech implements TextToSpeechProvider {
     return this.voices[locale];
   }
 
-  async synthesize(text: string, locale: Locale, { voiceId, speed = 1 }: VoiceStyle = {}) {
+  async synthesize(
+    text: string,
+    locale: Locale,
+    { voiceId, speed = 1 }: VoiceStyle = {},
+    signal?: AbortSignal,
+  ): Promise<Speech> {
     const words = speed === 1 ? escapeXml(text) : `<prosody rate="${speed}">${escapeXml(text)}</prosody>`;
     const response = await callProvider(
       'azure tts',
@@ -81,12 +87,13 @@ export class AzureTextToSpeech implements TextToSpeechProvider {
           'User-Agent': 'academy-receptionist',
         },
         body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${LANGUAGE[locale]}"><voice name="${escapeXml(voiceId || this.voices[locale])}">${words}</voice></speak>`,
+        ...(signal && { signal }),
       },
-      15_000,
+      { timeoutMs: 15_000, retries: 2 },
     );
     const audio = Buffer.from(await response.arrayBuffer());
     if (audio.length === 0) throw new ProviderError('invalid-output', 'azure tts: empty audio');
-    return { audio, contentType: 'audio/mpeg' };
+    return { audio, contentType: 'audio/mpeg', timing: null };
   }
 }
 

@@ -10,9 +10,12 @@ const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
 const API = (configured || '/api/v1').replace(/\/$/, '');
 const BASE = `${API}/admin`;
 
+/** A change of the voice cannot be seen in the text, so after a reload nothing old comes out of the cache of the browser. */
+const LOADED = Date.now().toString(36);
+
 /** Sound of one part, as visitors hear it. The text is in the address only so that a changed one is loaded again. */
 export const tourSpeechUrl = (roomId: RoomId, part: number, locale: Locale, text: string) =>
-  `${API}/tour/${roomId}/speech/${part}?${new URLSearchParams({ locale, v: `${text.length}-${text.slice(0, 24)}` })}`;
+  `${API}/tour/${roomId}/speech/${part}?${new URLSearchParams({ locale, v: `${LOADED}-${text.length}-${text.slice(0, 24)}` })}`;
 const TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {

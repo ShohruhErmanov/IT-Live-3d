@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_DEV_PORTS } from '@itla/shared-config';
+import { OUTPUT_FORMATS } from '../ai/providers/elevenlabs';
 
 /** Empty lines of `.env` mean "not set". */
 function optional<T extends z.ZodType>(schema: T) {
@@ -61,6 +62,9 @@ const EnvSchema = z.object({
   ELEVENLABS_API_KEY: optional(z.string()),
   ELEVENLABS_VOICE_ID: optional(voice),
   ELEVENLABS_MODEL_ID: optional(z.string().regex(/^[a-z0-9_]{1,60}$/)),
+  ELEVENLABS_OUTPUT_FORMAT: optional(
+    z.enum(OUTPUT_FORMATS, `One of ${OUTPUT_FORMATS.join(', ')}; browsers cannot play the others`),
+  ),
   // Spoken explanations of the rooms are kept here, so that each is paid for once.
   SPEECH_CACHE_DIR: z.string().min(1).default('.cache/speech'),
 

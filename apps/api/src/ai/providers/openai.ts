@@ -70,7 +70,7 @@ export class OpenAiLlm implements LlmProvider {
         }),
         ...(request.signal && { signal: request.signal }),
       },
-      TIMEOUT_MS,
+      { timeoutMs: TIMEOUT_MS },
     );
     const parsed = ResponseSchema.safeParse(await response.json().catch(() => null));
     if (!parsed.success) throw new ProviderError('invalid-output', 'openai: unexpected answer');

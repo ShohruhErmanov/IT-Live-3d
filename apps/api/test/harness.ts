@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { StaffRole } from '@itla/shared-types';
+import type { SpeechTiming, StaffRole } from '@itla/shared-types';
 import type { AiAdapters, LlmRequest, VoiceStyle } from '../src/ai/ai.types';
 import type { Database as DatabaseType } from '../src/database/database.service';
 import type { Notifier } from '../src/notifications/notifier';
@@ -22,7 +22,8 @@ export class FakeAi {
     throw new Error('no answer prepared');
   };
   transcribe: () => string = () => '';
-  synthesize: () => Buffer | Promise<Buffer> = () => Buffer.from('mp3');
+  synthesize: (signal?: AbortSignal) => Buffer | Promise<Buffer> = () => Buffer.from('mp3');
+  timing: SpeechTiming | null = null;
   spoken: { text: string; locale: string; style?: VoiceStyle }[] = [];
 
   readonly adapters: AiAdapters = {
@@ -41,9 +42,9 @@ export class FakeAi {
     textToSpeech: {
       id: 'fake:tts',
       voiceFor: (locale) => `voice-${locale}`,
-      synthesize: async (text, locale, style) => {
+      synthesize: async (text, locale, style, signal) => {
         this.spoken.push({ text, locale, ...(style && { style }) });
-        return { audio: await this.synthesize(), contentType: 'audio/mpeg' };
+        return { audio: await this.synthesize(signal), contentType: 'audio/mpeg', timing: this.timing };
       },
     },
   };
@@ -56,6 +57,8 @@ export interface TestApi {
   db: DatabaseType;
   client(): Client;
   staff(role: StaffRole): Promise<Client>;
+  /** Folder with finished speech. */
+  speechCache: string;
   close(): Promise<void>;
 }
 
@@ -89,6 +92,7 @@ export async function startApi(adapters: AiAdapters, notifier: Notifier | null =
       if (login.status !== 200) throw new Error(`login failed: ${login.status}`);
       return client;
     },
+    speechCache,
     async close() {
       await app.close();
       rmSync(speechCache, { recursive: true });
@@ -155,6 +159,19 @@ export class Client {
       body: json ? (JSON.parse(text) as unknown) : text,
       headers: response.headers,
     };
+  }
+
+  /** A POST that the visitor gives up when `signal` aborts. */
+  async leave(path: string, signal: AbortSignal, body?: object, headers: object = {}): Promise<void> {
+    const cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+    await fetch(this.base + path, {
+      method: 'POST',
+      headers: { Origin: ORIGIN, Cookie: cookie, 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body ?? {}),
+      signal,
+    })
+      .then((response) => response.text())
+      .catch(() => undefined);
   }
 
   /** Starts a conversation and returns a function that sends one message and gives back the turn. */

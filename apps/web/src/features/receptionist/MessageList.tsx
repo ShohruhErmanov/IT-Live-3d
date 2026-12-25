@@ -1,32 +1,34 @@
 import { useEffect, useRef } from 'react';
+import { SPOKEN_NOTICES } from '@itla/shared-types';
 import { t, type MessageKey } from '../../i18n/messages';
 import { useExperienceStore } from '../../state/experience-store';
 import { SECONDARY } from '../experience/controls';
-import { Notice } from './controls';
+import { IconButton, Notice } from './controls';
 import { useReceptionistStore, type Entry } from './receptionist-store';
 import { TurnActions } from './TurnActions';
-
-const FAILURE = {
-  NETWORK: 'notSent',
-  RATE_LIMITED: 'tooMany',
-  CONFLICT: 'stillAnswering',
-} as const satisfies Record<NonNullable<Entry['failed']>, MessageKey>;
 
 const FIRST_QUESTIONS: MessageKey[] = ['ask1', 'ask2', 'ask3', 'ask4', 'ask5', 'ask6'];
 
 function Answer({ entry }: { entry: Entry }) {
   const locale = useExperienceStore((s) => s.locale);
+  const canSpeak = useReceptionistStore((s) => s.config?.voice.output === true);
+  const replay = useReceptionistStore((s) => s.replay);
   const turn = entry.turn!;
   const spoken = turn.actions.find((a) => a.type === 'SPEAK')?.locale;
   const titles = [...new Set(turn.sources.map((source) => source.title).filter(Boolean))];
   return (
     <div className="space-y-2">
-      <p
-        lang={spoken}
-        className="rounded-panel rounded-tl-none bg-surface-2 px-4 py-3 text-sm whitespace-pre-line"
-      >
-        {entry.text}
-      </p>
+      <div className="flex items-end gap-1">
+        <p
+          lang={spoken}
+          className="min-w-0 flex-1 rounded-panel rounded-tl-none bg-surface-2 px-4 py-3 text-sm whitespace-pre-line"
+        >
+          {entry.text}
+        </p>
+        {canSpeak && (
+          <IconButton label={t(locale, 'replay')} icon="repeat" onClick={() => replay(entry.id)} />
+        )}
+      </div>
       {(turn.grounding === 'unknown' || turn.grounding === 'partial') && (
         <p className="text-xs text-amber-200">{t(locale, 'unconfirmed')}</p>
       )}
@@ -55,7 +57,7 @@ function Question({ entry }: { entry: Entry }) {
           role="alert"
           className="flex flex-wrap items-center justify-end gap-2 text-sm text-on-surface-muted"
         >
-          {t(locale, FAILURE[entry.failed])}
+          {SPOKEN_NOTICES[entry.failed][locale]}
           <button type="button" className={SECONDARY} onClick={() => retry(entry.id)}>
             {t(locale, 'retry')}
           </button>

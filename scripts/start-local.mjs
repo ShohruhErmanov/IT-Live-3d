@@ -131,6 +131,31 @@ async function waitUntilReady(service) {
   return false;
 }
 
+/** Why the administrator talks or stays silent. Names of variables only, never their values. */
+async function voiceStatus(apiWasRunning) {
+  let voice;
+  try {
+    const response = await fetch(`http://127.0.0.1:${apiPort}/api/v1/receptionist/config`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    voice = (await response.json()).data.voice.output;
+  } catch {
+    return { ok: false, note: 'API javob bermadi' };
+  }
+  if (voice) return { ok: true, note: 'administrator gapiradi' };
+  const isSet = (name) => Boolean((process.env[name] ?? envFile[name])?.trim());
+  const provider = (process.env.AI_TTS_PROVIDER ?? envFile.AI_TTS_PROVIDER)?.trim();
+  const missing = ['ELEVENLABS_API_KEY', 'ELEVENLABS_VOICE_ID'].filter((name) => !isSet(name));
+  if (missing.length > 0 && (!provider || provider === 'none'))
+    return { ok: false, note: `administrator gapirmaydi: .env faylida ${missing.join(' va ')} bo'sh` };
+  return {
+    ok: false,
+    note: apiWasRunning
+      ? 'API eski sozlama bilan ishlayapti: uning oynasini yoping va start.cmd ni qayta oching'
+      : "admin paneldagi Sozlamalar bo'limi va logs/api.log ga qarang",
+  };
+}
+
 console.log('IT LIVE ACADEMY 3D ishga tushirilmoqda...\n');
 
 const databaseError = startDatabase();
@@ -157,6 +182,10 @@ for (const { label, url, ready, note } of results) {
   console.log(`  ${ready ? 'OK  ' : 'XATO'} ${label.padEnd(12)} ${url}  (${note})`);
 }
 console.log(`  ${databaseError ? 'XATO' : 'OK  '} Baza`);
+if (results.find((result) => result.name === 'api').ready) {
+  const { ok, note } = await voiceStatus(!running.has('api'));
+  console.log(`  ${ok ? 'OK  ' : "YO'Q"} Ovoz         (${note})`);
+}
 
 if (databaseError || results.some((result) => !result.ready)) process.exitCode = 1;
 

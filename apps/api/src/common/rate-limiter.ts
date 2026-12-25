@@ -15,8 +15,12 @@ export const LIMITS = {
   message: { max: 20, windowMs: MINUTE },
   messageDay: { max: 200, windowMs: 24 * HOUR },
   messageIp: { max: 80, windowMs: MINUTE },
+  /** Recordings to be recognised. */
   audio: { max: 10, windowMs: MINUTE },
   audioIp: { max: 40, windowMs: MINUTE },
+  /** Every answer is spoken, so as many as there may be messages. */
+  speech: { max: 20, windowMs: MINUTE },
+  speechIp: { max: 80, windowMs: MINUTE },
   /** Prepared texts from the cache; a whole tour is about 40 of them. */
   tourSpeechIp: { max: 240, windowMs: MINUTE },
   lead: { max: 5, windowMs: HOUR },

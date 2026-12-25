@@ -59,13 +59,17 @@ describe('character animator', () => {
   });
 
   it('forms vowels with a model that has mouth shapes, in every mesh that has them', () => {
-    const { root, face } = model(['viseme_aa', 'viseme_I', 'viseme_O', 'viseme_SS', 'jawOpen']);
+    const names = ['aa', 'I', 'O', 'SS', 'E', 'U', 'PP', 'FF'].map((name) => `viseme_${name}`);
+    const { root, face } = model([...names, 'jawOpen']);
     const animator = new CharacterAnimator(root, [clip('ACT_idle')]);
     run(animator, 0.5, { open: 0.8, round: 0.8 });
-    const [open, wide, round, , jaw] = face.morphTargetInfluences!;
+    const [open, wide, round, , , , closed] = face.morphTargetInfluences!;
     expect(round).toBeGreaterThan(open!);
     expect(open).toBeGreaterThan(0);
-    expect([wide, jaw]).toEqual([0, 0]);
+    expect([wide, closed, face.morphTargetInfluences!.at(-1)]).toEqual([0, 0, 0]);
+    run(animator, 0.5, { closed: 1 });
+    expect(face.morphTargetInfluences![6]).toBeGreaterThan(0.8);
+    expect(face.morphTargetInfluences![0]).toBeLessThan(0.01);
   });
 
   it('smiles, but not over a spoken vowel', () => {

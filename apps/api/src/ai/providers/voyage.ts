@@ -34,7 +34,7 @@ export class VoyageEmbedding implements EmbeddingProvider {
           output_dimension: EMBEDDING_DIMENSIONS,
         }),
       },
-      purpose === 'query' ? 3000 : 30_000,
+      { timeoutMs: purpose === 'query' ? 3000 : 30_000 },
     );
     const parsed = ResponseSchema.safeParse(await response.json().catch(() => null));
     if (!parsed.success || parsed.data.data.length !== texts.length) {

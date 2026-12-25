@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   AssistantMode,
-  Locale,
   ProviderStatus,
   ReceptionistConfig,
   ReceptionistSettings,
@@ -11,13 +10,17 @@ import { providerChoice } from '../ai/create-adapters';
 import { UsageService } from '../ai/usage.service';
 import { ENV, type ApiEnv } from '../config/env';
 import { Database } from '../database/database.service';
+import { Prisma } from '../generated/prisma/client';
 import { CONSENT_VERSION, consentText } from './consent';
 
 export const voiceStyle = (settings: ReceptionistSettings): VoiceStyle => ({
   voiceId: settings.voiceId,
   speed: settings.voiceSpeed,
-  // The middle is the standard of the provider.
+  // Standards of the provider are not sent.
+  ...(settings.voiceModel && { model: settings.voiceModel }),
   ...(settings.voiceStability !== 0.5 && { stability: settings.voiceStability }),
+  ...(settings.voiceSimilarity !== 0.75 && { similarity: settings.voiceSimilarity }),
+  ...(settings.voiceStyle !== 0 && { style: settings.voiceStyle }),
 });
 
 @Injectable()
@@ -30,25 +33,38 @@ export class SettingsService {
   ) {}
 
   async get(): Promise<ReceptionistSettings> {
-    const table = this.db.receptionistSettings;
-    let row = await table.findUnique({ where: { id: 1 } });
-    if (!row) {
-      // Several requests can be the first ones; an upsert would let all but one of them fail.
-      await table.createMany({ data: [{ id: 1 }], skipDuplicates: true });
-      row = await table.findUniqueOrThrow({ where: { id: 1 } });
-    }
-    const { id: _id, updatedAt: _updatedAt, locales, ...rest } = row;
-    return {
-      ...rest,
-      locales: locales as Locale[],
-      defaultLocale: rest.defaultLocale as Locale,
-      voiceStability: rest.voiceStability as ReceptionistSettings['voiceStability'],
-    };
+    const { id: _id, updatedAt: _updatedAt, speechEdition: _edition, ...rest } = await this.row();
+    // Only `update` writes the row, after the schema has checked it.
+    return rest as ReceptionistSettings;
   }
 
   async update(settings: ReceptionistSettings): Promise<ReceptionistSettings> {
-    await this.db.receptionistSettings.upsert({ where: { id: 1 }, create: settings, update: settings });
+    const data = { ...settings, greeting: settings.greeting ?? Prisma.DbNull };
+    await this.db.receptionistSettings.upsert({ where: { id: 1 }, create: data, update: data });
     return settings;
+  }
+
+  /** Part of the key of finished speech. */
+  async speechEdition(): Promise<number> {
+    return (await this.row()).speechEdition;
+  }
+
+  /** Voices do not say a sentence the same way twice. After this every sentence is spoken anew, the old files expire. */
+  async renewSpeech(): Promise<void> {
+    await this.row();
+    await this.db.receptionistSettings.update({
+      where: { id: 1 },
+      data: { speechEdition: { increment: 1 } },
+    });
+  }
+
+  private async row() {
+    const table = this.db.receptionistSettings;
+    const row = await table.findUnique({ where: { id: 1 } });
+    if (row) return row;
+    // Several requests can be the first ones; an upsert would let all but one of them fail.
+    await table.createMany({ data: [{ id: 1 }], skipDuplicates: true });
+    return table.findUniqueOrThrow({ where: { id: 1 } });
   }
 
   /** `ai` only while a model is configured, switched on and below the daily limit. */
@@ -72,7 +88,7 @@ export class SettingsService {
     };
   }
 
-  providers(): ProviderStatus[] {
+  providers(settings: ReceptionistSettings): ProviderStatus[] {
     const { llm, embedding, speechToText, textToSpeech } = this.ai;
     const status = (kind: ProviderStatus['kind'], adapter: { id: string } | null): ProviderStatus => ({
       kind,
@@ -84,7 +100,11 @@ export class SettingsService {
       status('llm', llm),
       status('embedding', embedding),
       status('speech-to-text', speechToText),
-      status('text-to-speech', textToSpeech),
+      // The model chosen by the staff, not the one in the environment.
+      status(
+        'text-to-speech',
+        textToSpeech && { id: textToSpeech.idFor?.(voiceStyle(settings)) ?? textToSpeech.id },
+      ),
     ];
   }
 }

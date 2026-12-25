@@ -29,6 +29,7 @@ const messages = {
     voiceLoading: 'Ovoz yuklanmoqda',
     voiceMissing: "Ovoz xizmati hali ulanmagan, tushuntirish matnda ko'rsatiladi.",
     voiceBroken: 'Ovoz kelmadi, tushuntirish matnda davom etadi.',
+    tourSoundBlocked: "Brauzer ovozni to'sib qo'ydi. Qayta aytish tugmasini bosing.",
     noWay:
       "U yerga olib boradigan yo'l topilmadi. Hech kim devordan o'tmaydi, lekin o'sha joyga birdan o'tishingiz mumkin.",
     goDirectly: "Birdan o'tish",
@@ -105,6 +106,7 @@ const messages = {
     voiceLoading: 'Загрузка голоса',
     voiceMissing: 'Голос ещё не подключён, рассказ показан текстом.',
     voiceBroken: 'Голос не загрузился, рассказ продолжается текстом.',
+    tourSoundBlocked: 'Браузер заблокировал звук. Нажмите кнопку повтора.',
     noWay: 'Дорога туда не найдена. Сквозь стены никто не ходит, но вы можете перейти туда сразу.',
     goDirectly: 'Перейти сразу',
     enter: 'Войти в виртуальную академию',
@@ -180,6 +182,7 @@ const messages = {
     voiceLoading: 'Loading the voice',
     voiceMissing: 'The voice is not connected yet, so the explanation is shown as text.',
     voiceBroken: 'The voice did not arrive, so the explanation goes on as text.',
+    tourSoundBlocked: 'The browser blocked the sound. Press the repeat button.',
     noWay: 'No way leads there. Nobody walks through walls, but you can be taken there at once.',
     goDirectly: 'Go there at once',
     enter: 'Enter the virtual academy',

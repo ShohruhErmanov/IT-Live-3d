@@ -1,4 +1,6 @@
+import { readdirSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { speakable } from '../src/voice/speakable';
 import { ProviderError } from './dist';
 import {
   actionTypes,
@@ -219,7 +221,7 @@ describe('voice', () => {
 
   it('speaks its own answers only, and reports a failure', async () => {
     const visitor = api.client();
-    const { id, greeting } = await visitor.talk();
+    const { id, greeting, say } = await visitor.talk();
     const speech = await visitor.post(`/conversations/${id}/messages/${greeting.turnId}/speech`);
     expect(speech.status).toBe(200);
     expect(speech.headers.get('content-type')).toContain('audio/mpeg');
@@ -227,8 +229,99 @@ describe('voice', () => {
     ai.synthesize = () => {
       throw new ProviderError('unavailable', 'fake: down');
     };
-    const failed = await visitor.post(`/conversations/${id}/messages/${greeting.turnId}/speech`);
+    // The greeting is kept as a file, so only another answer can fail.
+    ai.answer = () => reply({ answer: 'Boshqa javob.' });
+    const { turnId } = await say('Assalomu alaykum');
+    const failed = await visitor.post(`/conversations/${id}/messages/${turnId}/speech`);
     expect(failed.status).toBe(502);
     expect(failed.body.error.code).toBe('UPSTREAM_UNAVAILABLE');
+    ai.synthesize = () => Buffer.from('mp3');
+  });
+
+  it('says exactly the answer that was given, and keeps only what is the same for everybody', async () => {
+    const files = () => readdirSync(api.speechCache).length;
+    const visitor = api.client();
+    const { id, greeting, say } = await visitor.talk();
+    ai.answer = () => {
+      throw new ProviderError('unavailable', 'fake: down');
+    };
+    const speak = (turnId: string) => visitor.post(`/conversations/${id}/messages/${turnId}/speech`);
+    await speak(greeting.turnId);
+    const kept = files();
+    ai.spoken = [];
+    await speak(greeting.turnId);
+    expect(ai.spoken).toHaveLength(0);
+    const { turnId, text } = await say('Sinov darsi bormi?');
+    await speak(turnId);
+    expect(ai.spoken).toEqual([expect.objectContaining({ text: speakable(text, 'uz'), locale: 'uz' })]);
+    expect(files()).toBe(kept);
+  });
+
+  it('asks the service once when the same answer is wanted twice, and stops when nobody waits', async () => {
+    const visitor = api.client();
+    const { id, say } = await visitor.talk();
+    const { turnId } = await say('Assalomu alaykum');
+    const path = `/conversations/${id}/messages/${turnId}/speech`;
+    ai.spoken = [];
+    let stopped!: () => void;
+    const gone = new Promise<void>((resolve) => (stopped = resolve));
+    ai.synthesize = (signal) =>
+      new Promise((resolve) => {
+        signal!.addEventListener('abort', stopped);
+        setTimeout(() => resolve(Buffer.from('late')), 1500);
+      });
+    const left = [new AbortController(), new AbortController()];
+    const requests = left.map(({ signal }) => visitor.leave(path, signal));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(ai.spoken).toHaveLength(1);
+    left.forEach((visitorLeft) => visitorLeft.abort());
+    await Promise.all([gone, ...requests]);
+    ai.synthesize = () => Buffer.from('mp3');
+    expect((await visitor.post(path)).status).toBe(200);
+    expect(await api.db.serverError.count()).toBe(0);
+  });
+
+  it('speaks a few fixed sentences when something did not work, and no other text', async () => {
+    ai.spoken = [];
+    const get = async (path: string) => (await api.client().get(`/receptionist/notices/${path}`)).status;
+    expect(await get('not-sent/speech?locale=uz')).toBe(200);
+    expect(await get('not-sent/speech?locale=uz')).toBe(200);
+    expect(ai.spoken).toHaveLength(1);
+    expect(await get('other/speech?locale=uz')).toBe(400);
+    expect(await get('not-sent/speech?locale=de')).toBe(400);
+  });
+
+  it('greets with the words of the academy', async () => {
+    const owner = await api.staff('OWNER');
+    const settings = (await owner.get('/admin/settings')).body.data;
+    const greeting = { uz: 'Xush kelibsiz!', ru: 'Добро пожаловать!', en: 'Welcome!' };
+    expect((await owner.put('/admin/settings', { ...settings, greeting })).status).toBe(200);
+    const spoken = (turn: { actions: { type: string; text?: string }[] }) => turn.actions[0]!.text;
+    expect(spoken((await api.client().talk('ru')).greeting)).toBe(greeting.ru);
+    await owner.put('/admin/settings', settings);
+    expect(spoken((await api.client().talk()).greeting)).toContain('IT LIVE Academy markaziga xush kelibsiz');
+  });
+});
+
+describe('interruption', () => {
+  it('answers the new question when the visitor gives up the old one', async () => {
+    const visitor = api.client();
+    const { id } = await visitor.talk();
+    ai.answer = () => new Promise((resolve) => setTimeout(() => resolve({}), 600));
+    const old = new AbortController();
+    const path = `/conversations/${id}/messages`;
+    const stream = { Accept: 'text/event-stream' };
+    const first = visitor.leave(path, old.signal, { text: 'Birinchi savol' }, stream);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    old.abort();
+    await first;
+    const second = await visitor.post(path, { text: 'Ikkinchi savol' });
+    expect(second.status).toBe(200);
+    const messages = await api.db.message.findMany({
+      where: { conversationId: id },
+      orderBy: { createdAt: 'asc' },
+    });
+    // The question stays in the context; an answer that nobody has read does not.
+    expect(messages.map((m) => m.role)).toEqual(['ASSISTANT', 'VISITOR', 'VISITOR', 'ASSISTANT']);
   });
 });

@@ -80,6 +80,59 @@ describe('public tour', () => {
     expect((await ask()).status).toBe(200);
   });
 
+  it('delivers the times of the letters to the site and only the sound to an <audio> element', async () => {
+    ai.timing = { letters: ['a'], starts: [0], ends: [90] };
+    const path = '/tour/apple-room/speech/0';
+    const site = await api.client().send('GET', path, undefined, { Accept: 'application/json' });
+    expect(site.body.data).toEqual({
+      contentType: 'audio/mpeg',
+      audio: Buffer.from('mp3').toString('base64'),
+      timing: ai.timing,
+    });
+    expect(site.headers.get('vary')).toContain('Accept');
+    expect((await api.client().get(path)).body).toBe('mp3');
+    ai.timing = null;
+    // From the file, so the times are still there.
+    const again = await api.client().send('GET', path, undefined, { Accept: 'application/json' });
+    expect(again.body.data.timing.letters).toEqual(['a']);
+    expect(ai.spoken).toHaveLength(1);
+  });
+
+  it('keeps finished speech as long as the academy wants, and says it again on request', async () => {
+    const ask = () => api.client().get('/tour/meta-room/speech/0');
+    await ask();
+    const before = await tour();
+    expect((await admin.post('/admin/speech/renew')).status).toBe(204);
+    expect((await tour()).version).not.toBe(before.version);
+    await ask();
+    await ask();
+    expect(ai.spoken).toHaveLength(2);
+    await admin.put('/admin/settings', { ...settings, speechCacheDays: 0 });
+    await ask();
+    await ask();
+    expect(ai.spoken).toHaveLength(4);
+    const editor = await api.staff('CONTENT_MANAGER');
+    expect((await editor.post('/admin/speech/renew')).status).toBe(403);
+  });
+
+  it('says figures and names as people do, while the text on the screen stays as it is', async () => {
+    const explanation = [text("IT LIVE: 7-xona, 12 ta o'rindiq.")];
+    await admin.put('/admin/rooms/kitchen', { ...NOTHING, explanation });
+    await admin.put('/admin/settings', { ...settings, pronunciations: 'IT LIVE = Ay Ti Layv' });
+    await api.client().get('/tour/kitchen/speech/0');
+    expect(ai.spoken[0]!.text).toBe('Ay Ti Layv: yettinchi xona, o‘n ikki ta o‘rindiq.');
+    const stop = (await tour()).stops.find(({ roomId }) => roomId === 'kitchen')!;
+    expect(stop.parts[0]).toEqual(explanation[0]);
+    const wrong = { ...settings, pronunciations: 'without a second part' };
+    expect((await admin.put('/admin/settings', wrong)).status).toBe(400);
+  });
+
+  it('is only text when staff want the tour without a voice', async () => {
+    await admin.put('/admin/settings', { ...settings, tourSpeech: 'text', subtitles: false });
+    expect(await tour()).toMatchObject({ voice: false, speech: 'text', subtitles: false });
+    expect((await api.client().get('/tour/hall/speech/0')).status).toBe(503);
+  });
+
   it('says that there is no voice when it is switched off or not configured', async () => {
     await admin.put('/admin/settings', { ...settings, voiceEnabled: false });
     expect((await tour()).voice).toBe(false);
@@ -153,12 +206,26 @@ describe('rooms in the admin app', () => {
   });
 
   it('uses the voice settings and records changes without texts', async () => {
-    const voice = { voiceId: 'abc123', voiceSpeed: 0.9, voiceStability: 1 };
+    const voice = {
+      voiceId: 'abc123',
+      voiceSpeed: 0.9,
+      voiceStability: 1,
+      voiceModel: 'eleven_v3',
+      voiceSimilarity: 0.6,
+      voiceStyle: 0.2,
+    };
     const before = await tour();
     expect((await admin.put('/admin/settings', { ...settings, ...voice })).status).toBe(200);
     expect((await tour()).version).not.toBe(before.version);
     await api.client().get('/tour/reception/speech/0');
-    expect(ai.spoken[0]!.style).toEqual({ voiceId: 'abc123', speed: 0.9, stability: 1 });
+    expect(ai.spoken[0]!.style).toEqual({
+      voiceId: 'abc123',
+      speed: 0.9,
+      stability: 1,
+      model: 'eleven_v3',
+      similarity: 0.6,
+      style: 0.2,
+    });
     const invalid = { ...settings, locales: ['ru'], defaultLocale: 'uz' };
     expect((await admin.put('/admin/settings', invalid)).status).toBe(400);
     expect((await admin.put('/admin/settings', { ...settings, voiceId: '../x' })).status).toBe(400);

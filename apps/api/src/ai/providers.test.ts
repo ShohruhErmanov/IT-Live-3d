@@ -5,7 +5,7 @@ import { loadEnv } from '../config/env';
 import { createAdapters, providerChoice } from './create-adapters';
 import { AnthropicLlm } from './providers/anthropic';
 import { AzureSpeechToText, AzureTextToSpeech } from './providers/azure-speech';
-import { ElevenLabsSpeechToText, ElevenLabsTextToSpeech, speaksUzbek } from './providers/elevenlabs';
+import { ElevenLabsSpeechToText, speaksUzbek } from './providers/elevenlabs';
 import { OpenAiLlm } from './providers/openai';
 import { VoyageEmbedding } from './providers/voyage';
 
@@ -160,18 +160,6 @@ describe('OpenAI adapter', () => {
 });
 
 describe('ElevenLabs adapter', () => {
-  it('sends voice settings only where they differ from the standard', async () => {
-    const tts = new ElevenLabsTextToSpeech('k', { uz: 'voiceU', ru: 'voiceR', en: 'voiceE' });
-    const fetch = stubFetch(200, new Uint8Array([1]), 'audio/mpeg');
-    await tts.synthesize('Salom', 'uz', { voiceId: '', speed: 1 });
-    await tts.synthesize('Salom', 'uz', { voiceId: 'other', speed: 0.9, stability: 0 });
-    const [first, second] = fetch.mock.calls as [string, { body: string }][];
-    expect(first![0]).toContain('/voiceU?');
-    expect(JSON.parse(first![1].body)).not.toHaveProperty('voice_settings');
-    expect(second![0]).toContain('/other?');
-    expect(JSON.parse(second![1].body)).toMatchObject({ voice_settings: { speed: 0.9, stability: 0 } });
-  });
-
   it('works with the three short names of the environment', () => {
     const three = { ELEVENLABS_API_KEY: 'k', ELEVENLABS_VOICE_ID: 'v1', ELEVENLABS_MODEL_ID: 'eleven_v3' };
     const { textToSpeech, speechToText } = createAdapters(loadEnv(three));
@@ -180,7 +168,7 @@ describe('ElevenLabs adapter', () => {
     // Recordings of visitors are sent to nobody who was not chosen for that.
     expect(speechToText).toBeNull();
     expect(providerChoice(loadEnv({ ELEVENLABS_API_KEY: 'k' }), 'text-to-speech').missing).toContain(
-      'AI_TTS_VOICE_UZ',
+      'ELEVENLABS_VOICE_ID',
     );
     const azure = loadEnv({ ...three, AI_TTS_PROVIDER: 'azure', AI_TTS_REGION: 'r', AI_TTS_API_KEY: 'a' });
     expect(createAdapters(azure).textToSpeech?.id).toBe('azure:neural');
@@ -195,21 +183,6 @@ describe('ElevenLabs adapter', () => {
     expect(form.get('language_code')).toBe('uz');
     expect(form.get('model_id')).toBe('scribe_v3');
     expect(form.get('file')).toBeInstanceOf(Blob);
-  });
-
-  it('speaks with the voice of the language and reports empty audio', async () => {
-    const tts = new ElevenLabsTextToSpeech('k', { uz: 'voiceU', ru: 'voiceR', en: 'voiceE' });
-    const fetch = stubFetch(200, new Uint8Array([1, 2]), 'audio/mpeg');
-    await expect(tts.synthesize('Привет', 'ru')).resolves.toMatchObject({ contentType: 'audio/mpeg' });
-    const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toContain('/text-to-speech/voiceR?');
-    expect(JSON.parse(init.body as string)).toEqual({
-      text: 'Привет',
-      model_id: 'eleven_v4_turbo',
-      language_code: 'ru',
-    });
-    stubFetch(200, '');
-    await expect(tts.synthesize('Привет', 'ru')).rejects.toMatchObject({ reason: 'invalid-output' });
   });
 });
 
@@ -282,7 +255,7 @@ describe('adapter choice', () => {
       missing: ['AI_LLM_MODEL', 'AI_LLM_API_KEY'],
     });
     expect(providerChoice(env, 'speech-to-text').missing).toEqual(['AI_STT_REGION']);
-    expect(providerChoice(env, 'text-to-speech').missing).toContain('AI_TTS_VOICE_UZ');
+    expect(providerChoice(env, 'text-to-speech').missing).toContain('ELEVENLABS_VOICE_ID');
     expect(providerChoice(env, 'embedding')).toEqual({ selected: null, missing: [] });
   });
 
@@ -306,6 +279,9 @@ describe('adapter choice', () => {
 
   it('refuses values that could change an address', () => {
     expect(() => loadEnv({ AI_TTS_VOICE_UZ: '../../voices' })).toThrow(/AI_TTS_VOICE_UZ/);
+    // Formats of telephones cannot be played by a browser.
+    expect(() => loadEnv({ ELEVENLABS_OUTPUT_FORMAT: 'ulaw_8000' })).toThrow(/ELEVENLABS_OUTPUT_FORMAT/);
+    expect(loadEnv({ ELEVENLABS_OUTPUT_FORMAT: '' }).ELEVENLABS_OUTPUT_FORMAT).toBeUndefined();
     expect(() => loadEnv({ AI_LLM_BASE_URL: 'file:///etc/passwd' })).toThrow(/AI_LLM_BASE_URL/);
     expect(() =>
       loadEnv({ AI_STT_PROVIDER: 'azure', AI_STT_API_KEY: 'k', AI_STT_REGION: 'evil.example/' }),

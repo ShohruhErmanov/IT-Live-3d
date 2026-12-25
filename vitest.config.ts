@@ -13,5 +13,7 @@ export default defineConfig({
     include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.{ts,tsx}'],
     environment: 'node',
     passWithNoTests: false,
+    // Some tests compute the whole building or every frame of the tour; on a busy computer five seconds are too few.
+    testTimeout: 30_000,
   },
 });

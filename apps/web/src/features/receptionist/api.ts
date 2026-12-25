@@ -6,18 +6,21 @@ import {
   PublicCourseSchema,
   PublicTourSchema,
   ReceptionistConfigSchema,
+  SpeechSchema,
   TranscriptSchema,
   type ApiErrorCode,
   type AssistantTurn,
   type ConsultationRequest,
   type ConversationStarted,
   type Locale,
+  type NoticeId,
   type PublicCourse,
   type PublicTour,
   type ReceptionistConfig,
   type RoomId,
   type SendMessageRequest,
 } from '@itla/shared-types';
+import type { Sound } from './voice/speech-player';
 
 const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
 const BASE = (configured || '/api/v1').replace(/\/$/, '');
@@ -70,6 +73,13 @@ async function read<T>(response: Response, schema: Schema<T>): Promise<T> {
   return parsed.data;
 }
 
+/** Asks for the times of the letters together with the sound. */
+async function readSound(path: string, locale: Locale, init: RequestInit = {}): Promise<Sound> {
+  const response = await call(path, { ...init, headers: { Accept: 'application/json' }, timeoutMs: 25_000 });
+  const { audio, timing } = await read(response, SpeechSchema);
+  return { audio: Uint8Array.from(atob(audio), (c) => c.charCodeAt(0)).buffer, timing, locale };
+}
+
 export async function fetchConfig(): Promise<ReceptionistConfig> {
   return read(await call('/receptionist/config'), ReceptionistConfigSchema);
 }
@@ -108,16 +118,19 @@ export async function fetchTour(): Promise<PublicTour> {
 }
 
 /** The version makes the address new when a text or the voice has changed, so the browser may keep the sound for a day. */
-export async function fetchTourSpeech(
+export function fetchTourSpeech(
   roomId: RoomId,
   part: number,
   locale: Locale,
   version: string,
-): Promise<ArrayBuffer> {
+): Promise<Sound> {
   const query = `locale=${locale}&v=${encodeURIComponent(version)}`;
-  const response = await call(`/tour/${roomId}/speech/${part}?${query}`, { timeoutMs: 20_000 });
-  return response.arrayBuffer();
+  return readSound(`/tour/${roomId}/speech/${part}?${query}`, locale);
 }
+
+/** One of the fixed sentences for the moment in which something did not work. */
+export const fetchNotice = (notice: NoticeId, locale: Locale): Promise<Sound> =>
+  readSound(`/receptionist/notices/${notice}/speech?locale=${locale}`, locale);
 
 /** Server-sent events of a POST; `EventSource` can only do GET. */
 export async function* readEvents(body: ReadableStream<Uint8Array>) {
@@ -151,13 +164,13 @@ export async function transcribe(id: string, wav: Blob): Promise<string> {
   return (await read(response, TranscriptSchema)).text;
 }
 
-export async function fetchSpeech(id: string, turnId: string): Promise<ArrayBuffer> {
-  const response = await call(`/conversations/${id}/messages/${turnId}/speech`, {
-    method: 'POST',
-    timeoutMs: 25_000,
-  });
-  return response.arrayBuffer();
-}
+export const fetchSpeech = (
+  id: string,
+  turnId: string,
+  locale: Locale,
+  signal: AbortSignal,
+): Promise<Sound> =>
+  readSound(`/conversations/${id}/messages/${turnId}/speech`, locale, { method: 'POST', signal });
 
 export async function fetchCourse(id: string, locale: Locale): Promise<PublicCourse> {
   return read(await call(`/courses/${id}?locale=${locale}`), PublicCourseSchema);

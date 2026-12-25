@@ -48,8 +48,17 @@ export async function createApp(
     if (missing.length > 0)
       Logger.warn(`${kind}: "${selected}" is switched off, missing ${missing.join(', ')}`, 'Provider');
   }
+  logVoice(env, adapters);
   const missing = missingForNotifications(env);
   if (env.NOTIFY_TELEGRAM_BOT_TOKEN && missing.length > 0)
     Logger.warn(`Telegram messages are switched off, missing ${missing.join(', ')}`, 'Notifications');
   return app;
+}
+
+/** Whether she can talk is the first thing to know when she does not. Names of variables only, never their values. */
+function logVoice(env: ApiEnv, { textToSpeech }: AiAdapters): void {
+  if (textToSpeech) return Logger.log(`Voice: ${textToSpeech.id}`, 'Provider');
+  if (providerChoice(env, 'text-to-speech').selected) return;
+  const stray = env.ELEVENLABS_VOICE_ID ? 'ELEVENLABS_VOICE_ID is set, but ' : '';
+  Logger.warn(`No voice, answers are only written: ${stray}ELEVENLABS_API_KEY is empty`, 'Provider');
 }

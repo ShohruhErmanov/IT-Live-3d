@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { RateLimiter } from '../common/rate-limiter';
 import { ZodPipe } from '../common/zod.pipe';
+import { sendSpeech } from '../voice/send-speech';
 import { TourSpeechService } from './tour-speech.service';
 
 const QuerySchema = z.object({ locale: LocaleSchema.default('uz') });
@@ -36,10 +37,8 @@ export class TourController {
     @Res() response: Response,
   ): Promise<void> {
     this.limiter.take('tourSpeechIp', request.ip ?? '');
-    const { audio, contentType } = await this.speech.speak(roomId, part, query.locale);
-    response
-      .status(200)
-      .set({ 'Content-Type': contentType, 'Cache-Control': 'public, max-age=86400' })
-      .send(audio);
+    await sendSpeech(request, response, 'public, max-age=86400', (left) =>
+      this.speech.speak(roomId, part, query.locale, left),
+    );
   }
 }

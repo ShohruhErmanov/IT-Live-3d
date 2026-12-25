@@ -375,6 +375,16 @@ model ReceptionistSettings {
   voiceId           String   @default("")
   voiceSpeed        Float    @default(1)
   voiceStability    Float    @default(0.5)
+  voiceModel        String   @default("")
+  voiceSimilarity   Float    @default(0.75)
+  voiceStyle        Float    @default(0)
+  pronunciations    String   @default("IT LIVE = Ay Ti Layv\niTlive = Ay Ti Layv\nIT = Ay Ti\n3D = uch de")
+  subtitles         Boolean  @default(true)
+  tourSpeech        String   @default("auto") // TOUR_SPEECH
+  greeting          Json? // LocalizedText
+  speechCacheDays   Int      @default(90)
+  // Raised to let the voice say everything again; part of the key of every kept sound.
+  speechEdition     Int      @default(0)
   extraInstructions String   @default("")
   dailyAiTurns      Int      @default(500)
   updatedAt         DateTime @updatedAt
@@ -394,7 +404,7 @@ model ProviderUsage {
   id           String       @id @default(uuid()) @db.Uuid
   kind         ProviderKind
   provider     String // adapter:model
-  outcome      String // ok | blocked | timeout | rate-limited | refused | invalid-output | auth | unavailable
+  outcome      String // ok | blocked | a ProviderFailure
   inputTokens  Int          @default(0)
   outputTokens Int          @default(0)
   cachedTokens Int          @default(0)

@@ -74,8 +74,9 @@ export class ProviderCheckService {
     }
     if (kind === 'text-to-speech' && textToSpeech) {
       const text = 'Salom';
-      return this.usage.track('TEXT_TO_SPEECH', textToSpeech.id, async () => ({
-        value: await textToSpeech.synthesize(text, 'uz', voiceStyle(await this.settings.get())),
+      const style = voiceStyle(await this.settings.get());
+      return this.usage.track('TEXT_TO_SPEECH', textToSpeech.idFor?.(style) ?? textToSpeech.id, async () => ({
+        value: await textToSpeech.synthesize(text, 'uz', style),
         units: text.length,
       }));
     }

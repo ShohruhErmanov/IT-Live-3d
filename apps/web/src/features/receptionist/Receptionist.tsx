@@ -5,24 +5,32 @@ import { useExperienceStore } from '../../state/experience-store';
 import { PANEL, PRIMARY, SECONDARY } from '../experience/controls';
 import { LanguageSwitch } from '../experience/LanguageSwitch';
 import { Composer } from './Composer';
-import { Icon, IconButton, LevelMeter, Notice } from './controls';
+import { Icon, IconButton, Notice } from './controls';
 import { MessageList } from './MessageList';
-import { isAnswering, type ReceptionistStatus } from './receptionist-machine';
+import { activityOf, type Activity } from './receptionist-machine';
 import { answeredBy, connectToExperience, useReceptionistStore } from './receptionist-store';
 import { RequestForm } from './RequestForm';
-import { speechLoudness } from './voice/speech-player';
+import { VoiceBar } from './VoiceControls';
 
-const STATUS: Record<ReceptionistStatus, MessageKey> = {
-  idle: 'statusIdle',
-  greeting: 'statusGreeting',
-  listening: 'statusListening',
-  processing: 'statusProcessing',
-  speaking: 'statusSpeaking',
-  explaining: 'statusExplaining',
-  guiding: 'statusGuiding',
-  goodbye: 'statusGoodbye',
-  error: 'statusError',
+const STATUS: Record<Activity, MessageKey> = {
+  IDLE: 'statusIdle',
+  GREETING: 'statusGreeting',
+  LISTENING: 'statusListening',
+  THINKING: 'statusProcessing',
+  GENERATING_AUDIO: 'statusPreparing',
+  SPEAKING: 'statusSpeaking',
+  EXPLAINING: 'statusExplaining',
+  POINTING: 'statusExplaining',
+  WALKING: 'statusGuiding',
+  PAUSED: 'statusPaused',
+  GOODBYE: 'statusGoodbye',
+  ERROR: 'statusError',
 };
+
+function useActivity(): Activity {
+  const walks = useExperienceStore((s) => s.tour?.status === 'moving');
+  return useReceptionistStore((s) => activityOf(s.receptionist, walks));
+}
 
 const MODE = {
   ai: 'modeAi',
@@ -51,14 +59,10 @@ function MeetButton() {
 
 function Header() {
   const locale = useExperienceStore((s) => s.locale);
-  const status = useReceptionistStore((s) => s.receptionist.status);
-  const audible = useReceptionistStore((s) => isAnswering(s.receptionist) && s.receptionist.audible);
+  const activity = useActivity();
   const config = useReceptionistStore((s) => s.config);
   const mode = useReceptionistStore(answeredBy);
   const connection = useReceptionistStore((s) => s.connection);
-  const soundOn = useReceptionistStore((s) => s.soundOn);
-  const toggleSound = useReceptionistStore((s) => s.toggleSound);
-  const stopSpeaking = useReceptionistStore((s) => s.stopSpeaking);
   const hide = useReceptionistStore((s) => s.hide);
   const ready = connection === 'ready';
 
@@ -71,28 +75,16 @@ function Header() {
             <p className="flex items-center gap-2 text-xs text-on-surface-muted">
               <span
                 aria-hidden="true"
-                className={`size-2 rounded-full ${status === 'error' ? 'bg-danger-500' : status === 'idle' || status === 'guiding' ? 'bg-success-500' : 'animate-pulse bg-accent-500'}`}
+                className={`size-2 rounded-full ${activity === 'ERROR' ? 'bg-danger-500' : activity === 'IDLE' || activity === 'PAUSED' ? 'bg-success-500' : 'animate-pulse bg-accent-500'}`}
               />
-              {t(locale, STATUS[status])}
+              {t(locale, STATUS[activity])}
             </p>
           )}
         </div>
-        {ready && audible && (
-          <>
-            <LevelMeter level={speechLoudness} />
-            <IconButton label={t(locale, 'stopSpeaking')} icon="stop" onClick={stopSpeaking} />
-          </>
-        )}
-        {ready && config?.voice.output && (
-          <IconButton
-            label={t(locale, soundOn ? 'soundOff' : 'soundOn')}
-            icon={soundOn ? 'soundOn' : 'soundOff'}
-            onClick={toggleSound}
-          />
-        )}
         <IconButton label={t(locale, 'close')} icon="close" onClick={hide} />
       </div>
       {ready && config && <p className="pb-1 text-xs text-on-surface-muted">{t(locale, MODE[mode])}</p>}
+      {ready && <VoiceBar />}
       {ready && <MeetButton />}
       <div className="sm:hidden">
         <LanguageSwitch />
@@ -143,6 +135,7 @@ export function Receptionist() {
   const open = useReceptionistStore((s) => s.open);
   const show = useReceptionistStore((s) => s.show);
   const hide = useReceptionistStore((s) => s.hide);
+  const activity = useActivity();
   const launcher = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
   useEffect(connectToExperience, []);
@@ -156,6 +149,7 @@ export function Receptionist() {
       <button
         ref={launcher}
         type="button"
+        data-activity={activity}
         onClick={show}
         className={`${PRIMARY} absolute right-4 bottom-6 shadow-lg`}
       >
@@ -167,6 +161,7 @@ export function Receptionist() {
   return (
     <div
       role="dialog"
+      data-activity={activity}
       aria-label={t(locale, 'receptionist')}
       onKeyDown={(event) => {
         if (event.key === 'Escape') hide();

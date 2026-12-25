@@ -1,5 +1,8 @@
 # Phase 04: voice
 
+> **Changed in Phase 06:** she talks by default, letter times move the mouth, and approved texts are kept as sound. Where this page differs,
+> [PHASE_06_FINAL_REPORT](PHASE_06_FINAL_REPORT.md) is right.
+
 Voice is optional. Text always works, and without a provider the microphone and sound buttons do not appear.
 
 ## 1. Flow

@@ -16,6 +16,7 @@ import type { SceneId } from '@itla/shared-types';
 import {
   animationAfterGesture,
   animationFor,
+  variedAnimation,
   type ReceptionistStatus,
 } from '../../features/receptionist/receptionist-machine';
 import { useReceptionistStore } from '../../features/receptionist/receptionist-store';
@@ -41,6 +42,7 @@ const EXPRESSION: Partial<Record<ReceptionistStatus, Expression>> = {
   goodbye: { smile: 0.32, attention: 0.1 },
   listening: { smile: 0.15, attention: 0.35 },
   processing: { smile: 0, attention: 0.3 },
+  preparing: { smile: 0.12, attention: 0.2 },
   error: { smile: 0, attention: 0.4 },
 };
 const NEUTRAL: Expression = { smile: 0.12, attention: 0.05 };
@@ -146,6 +148,8 @@ export function ReceptionistFigure() {
   const [figure, setFigure] = useState<Figure | null>(null);
   const body = useRef<Group>(null);
   const walkedFor = useRef(0);
+  /** What she does at the moment, and for how many seconds. */
+  const doing = useRef({ id: 'idle', since: 0 });
   if (near && !wanted) setWanted(true);
 
   useEffect(() => {
@@ -190,7 +194,9 @@ export function ReceptionistFigure() {
             ahead: guide.stairsAhead,
           },
     );
-    if (!walks) animator.play(animationFor(receptionist), animationAfterGesture(receptionist));
+    const id = animationFor(receptionist);
+    doing.current = { id, since: id === doing.current.id ? doing.current.since + step : 0 };
+    if (!walks) animator.play(variedAnimation(id, doing.current.since), animationAfterGesture(receptionist));
     walkedFor.current = walks ? walkedFor.current + step : 0;
     const toVisitor = nearestTurn(Math.atan2(visitor.x - x, visitor.z - z), guide.facing) - guide.facing;
     animator.update(

@@ -17,7 +17,11 @@ Browsers must send cookies (`credentials: 'include'`).
 | `POST /conversations/:id/messages/:turnId/speech` |                                 | Audio                                                     |
 | `GET /tour`                                       |                                 | Phase 05: rooms, stops, texts, version, languages         |
 | `GET /tour/:roomId/speech/:part?locale=`          |                                 | Phase 05: sound of one part                               |
-| `POST /leads` with `Idempotency-Key: <uuid>`      | `ConsultationRequestSchema`     | `{ requestId, status: 'received' }`                       |
+| `GET /receptionist/notices/:id/speech?locale=`    |                                 | Phase 06: sound of one fixed notice                       |
+
+Phase 06: the three speech addresses answer `Accept: application/json` with `{ contentType, audio, timing }`, otherwise with the sound alone.
+Staff: `POST /admin/speech/renew` (OWNER, ADMIN) makes all kept speech anew.
+| `POST /leads` with `Idempotency-Key: <uuid>` | `ConsultationRequestSchema` | `{ requestId, status: 'received' }` |
 
 With `Accept: text/event-stream` a message is answered by `ConversationEvent`s:
 

@@ -21,6 +21,7 @@ import {
   type VisitorNeeds,
 } from '@itla/shared-types';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
 import { AI_ADAPTERS, ProviderError, type AiAdapters } from '../ai/ai.types';
 import { ENV, type ApiEnv } from '../config/env';
@@ -33,11 +34,13 @@ import { RoomsService } from '../tour/rooms.service';
 import { AiResponder } from './ai-responder';
 import type { Draft, TurnInput } from './draft';
 import { respondGuided } from './guided-responder';
-import { PHRASES, SUGGESTIONS } from './phrases';
+import { greetingFor, SUGGESTIONS } from './phrases';
 import { detectLocale, redactContacts } from './text';
 
 /** Messages the model sees again. Older ones matter little here and would only cost. */
 const HISTORY = 12;
+/** How long a new question waits for the one it interrupts. */
+const INTERRUPTION_MS = 3000;
 
 const ContextSchema = z.object({
   needs: VisitorNeedsSchema.default({}),
@@ -48,7 +51,7 @@ const ContextSchema = z.object({
 export class ConversationsService {
   private readonly logger = new Logger(ConversationsService.name);
   /** Conversations with an answer in progress: one at a time keeps the history in order. */
-  private readonly busy = new Set<string>();
+  private readonly busy = new Map<string, Promise<void>>();
 
   constructor(
     private readonly db: Database,
@@ -70,7 +73,7 @@ export class ConversationsService {
     });
     const suggest = SUGGESTIONS[locale];
     const draft: Draft = {
-      answer: PHRASES[locale].greeting,
+      answer: greetingFor(settings, locale),
       grounding: 'conversational',
       sources: [],
       actions: [],
@@ -112,8 +115,11 @@ export class ConversationsService {
     const conversation = await this.find(id, visitorId);
     const settings = await this.settings.get();
     if (!settings.enabled) throw new ForbiddenException('The receptionist is switched off');
+    // Somebody who interrupts has given up the last question; it ends a moment after the new one arrives.
+    if (this.busy.has(id)) await Promise.race([this.busy.get(id), wait(INTERRUPTION_MS)]);
     if (this.busy.has(id)) throw new ConflictException('The previous message is still being answered');
-    this.busy.add(id);
+    let finished!: () => void;
+    this.busy.set(id, new Promise((resolve) => (finished = resolve)));
     const start = performance.now();
     try {
       const text = redactContacts(message.text);
@@ -148,6 +154,8 @@ export class ConversationsService {
       if (mode === 'ai') {
         onStatus({ type: 'status', status: 'thinking' });
         draft = await this.askModel(input, settings.extraInstructions, signal);
+        // Nobody is there to read it, and in the history it would look like something the visitor knows.
+        signal?.throwIfAborted();
         if (!draft) mode = 'guided';
       }
       draft ??= respondGuided(input);
@@ -162,6 +170,7 @@ export class ConversationsService {
       return turn;
     } finally {
       this.busy.delete(id);
+      finished();
     }
   }
 

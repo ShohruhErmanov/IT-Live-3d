@@ -18,6 +18,12 @@ const CHOICE = {
   'text-to-speech': 'AI_TTS_PROVIDER',
 } as const satisfies Record<Kind, Variable>;
 
+const VOICES: readonly string[] & readonly Variable[] = [
+  'AI_TTS_VOICE_UZ',
+  'AI_TTS_VOICE_RU',
+  'AI_TTS_VOICE_EN',
+];
+
 /** Variables without which a chosen provider cannot work. */
 const NEEDS: Partial<Record<`${Kind}:${string}`, readonly Variable[]>> = {
   // Without a key the Anthropic SDK looks for its own credentials (`ant auth login`), so nothing is certain to be missing.
@@ -26,14 +32,17 @@ const NEEDS: Partial<Record<`${Kind}:${string}`, readonly Variable[]>> = {
   'speech-to-text:azure': ['AI_STT_API_KEY', 'AI_STT_REGION'],
   'speech-to-text:elevenlabs': ['AI_STT_API_KEY'],
   'text-to-speech:azure': ['AI_TTS_API_KEY', 'AI_TTS_REGION'],
-  'text-to-speech:elevenlabs': ['AI_TTS_API_KEY', 'AI_TTS_VOICE_UZ', 'AI_TTS_VOICE_RU', 'AI_TTS_VOICE_EN'],
+  'text-to-speech:elevenlabs': ['AI_TTS_API_KEY', ...VOICES],
 };
 
 /** Which provider the environment names for a task, and which variables it still lacks. Names only, never values. */
 export function providerChoice(env: ApiEnv, kind: Kind): { selected: string | null; missing: string[] } {
   const selected = env[CHOICE[kind]];
   if (selected === 'none') return { selected: null, missing: [] };
-  const missing = (NEEDS[`${kind}:${selected}`] ?? []).filter((name) => !env[name]);
+  let missing: string[] = (NEEDS[`${kind}:${selected}`] ?? []).filter((name) => !env[name]);
+  // One voice is enough to begin with, and this is the line of `.env` that people fill in.
+  if (VOICES.every((name) => missing.includes(name)))
+    missing = [...missing.filter((name) => !VOICES.includes(name)), 'ELEVENLABS_VOICE_ID'];
   // A server of one's own that speaks the OpenAI interface may work without a key.
   return {
     selected,
@@ -85,7 +94,7 @@ export function createAdapters(env: ApiEnv): AiAdapters {
           ? new ElevenLabsTextToSpeech(
               env.AI_TTS_API_KEY!,
               { uz: voices.uz!, ru: voices.ru!, en: voices.en! },
-              env.AI_TTS_MODEL,
+              { model: env.AI_TTS_MODEL, outputFormat: env.ELEVENLABS_OUTPUT_FORMAT },
             )
           : null,
   };

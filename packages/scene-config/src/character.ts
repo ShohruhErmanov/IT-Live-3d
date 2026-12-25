@@ -73,12 +73,16 @@ export const LOOPING_CLIPS: readonly CharacterAnimationId[] = [
   'walking',
 ];
 
-/** Mouth positions driven by the sound of the voice. A model without them falls back to MOUTH_MORPHS. */
+/** Mouth positions driven by the voice. A model without them falls back to MOUTH_MORPHS. */
 export const VISEME_MORPHS = {
   open: 'viseme_aa',
+  half: 'viseme_E',
   wide: 'viseme_I',
   round: 'viseme_O',
+  narrow: 'viseme_U',
   hiss: 'viseme_SS',
+  closed: 'viseme_PP',
+  bite: 'viseme_FF',
 } as const;
 /** Morph targets that can open the mouth, best first. A model with none of them speaks with gestures only. */
 export const MOUTH_MORPHS = ['jawOpen', 'viseme_aa'] as const;

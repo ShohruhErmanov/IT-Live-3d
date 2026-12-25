@@ -71,7 +71,7 @@ export class OverviewService {
     };
     return {
       mode,
-      providers: this.settings.providers().map((p) => ({ ...p, lastCall: lastCall(p) })),
+      providers: this.settings.providers(settings).map((p) => ({ ...p, lastCall: lastCall(p) })),
       notifications,
       courses: { published, total: courses },
       knowledge: { approved, total: documents, notIndexed },

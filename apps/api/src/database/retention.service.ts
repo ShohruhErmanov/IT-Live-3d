@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { isDatabaseUnavailable } from '../common/database-errors';
+import { SpeechService } from '../voice/speech.service';
 import { Database, daysFromNow } from './database.service';
 
 const DAY_MS = 86_400_000;
@@ -13,7 +14,10 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
   private readonly logger = new Logger(RetentionService.name);
   private timer?: NodeJS.Timeout;
 
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly speech: SpeechService,
+  ) {}
 
   onApplicationBootstrap(): void {
     void this.run();
@@ -42,6 +46,7 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
         }),
       ]);
       const deleted = results.reduce((sum, r) => sum + r.count, 0);
+      await this.speech.cleanUp();
       if (deleted > 0) this.logger.log(`Deleted ${deleted} expired records`);
     } catch (error) {
       this.logger.warn(

@@ -151,6 +151,15 @@ export class AdminController {
     return { data };
   }
 
+  /** Lets the voice say everything again, e.g. after a sentence that came out badly. Costs as much as the first time. */
+  @Post('speech/renew')
+  @HttpCode(204)
+  @Allow('manageSettings')
+  async renewSpeech(@Staff() staff: StaffProfile): Promise<void> {
+    await this.settings.renewSpeech();
+    await this.audit.record(staff.id, 'speech.renew', 'receptionist_settings', '1');
+  }
+
   // ---- Rooms and guided tour -------------------------------------------------------------------------------------------
 
   @Get('rooms')

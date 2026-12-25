@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TOUR_SPEECH } from './admin.js';
 import { RoomIdSchema } from './ids.js';
 import { LocaleSchema, type LocalizedText } from './locale.js';
 
@@ -35,6 +36,9 @@ export const PublicTourSchema = z.object({
   version: z.string(),
   /** The server can speak. */
   voice: z.boolean(),
+  speech: z.enum(TOUR_SPEECH),
+  /** Shown also while the voice can be heard. */
+  subtitles: z.boolean(),
   defaultLocale: LocaleSchema,
   locales: z.array(LocaleSchema).min(1),
   rooms: z.array(z.object({ id: RoomIdSchema, name: NameSchema, description: DescriptionSchema })),

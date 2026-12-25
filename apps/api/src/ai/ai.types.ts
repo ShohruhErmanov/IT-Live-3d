@@ -1,4 +1,4 @@
-import type { Locale } from '@itla/shared-types';
+import type { Locale, SpeechTiming } from '@itla/shared-types';
 
 /**
  * Ports to outside AI services (ADR-008). Everything else in the API knows only these interfaces; the SDK or address of
@@ -54,17 +54,29 @@ export interface VoiceStyle {
   speed?: number;
   /** 0 = lively, 1 = even. */
   stability?: number;
+  /** Replaces the model from the environment. */
+  model?: string;
+  /** Closeness to the original voice, 0 to 1. */
+  similarity?: number;
+  /** Exaggeration of the manner of the voice, 0 to 1. */
+  style?: number;
+}
+
+export interface Speech {
+  audio: Buffer;
+  contentType: string;
+  /** When each letter is heard; null if the provider does not tell. */
+  timing: SpeechTiming | null;
 }
 
 export interface TextToSpeechProvider {
   readonly id: string;
   /** Names the voice that would speak; part of the key under which finished speech is kept. */
   voiceFor(locale: Locale): string;
-  synthesize(
-    text: string,
-    locale: Locale,
-    style?: VoiceStyle,
-  ): Promise<{ audio: Buffer; contentType: string }>;
+  /** `id` for a style that names another model. */
+  idFor?(style: VoiceStyle): string;
+  /** Aborting `signal` ends the call; what was spoken by then may still be charged. */
+  synthesize(text: string, locale: Locale, style?: VoiceStyle, signal?: AbortSignal): Promise<Speech>;
 }
 
 /** What the server was configured with; `null` = provider "none". */
@@ -77,13 +89,26 @@ export interface AiAdapters {
 export const AI_ADAPTERS = Symbol('AI_ADAPTERS');
 
 export type ProviderFailure =
-  'timeout' | 'rate-limited' | 'refused' | 'invalid-output' | 'auth' | 'unavailable';
+  | 'timeout'
+  | 'rate-limited'
+  | 'refused'
+  | 'invalid-output'
+  | 'auth'
+  | 'unavailable'
+  /** No credits left. */
+  | 'quota'
+  /** The voice does not exist for this key. */
+  | 'not-found'
+  /** The provider does not accept the text, the model or a setting. */
+  | 'invalid-request';
 
 /** The only error adapters throw. The message is for the log and never contains a key or a visitor's text. */
 export class ProviderError extends Error {
   constructor(
     readonly reason: ProviderFailure,
     message: string,
+    /** The provider's own short codes, e.g. "voice_not_found". */
+    readonly code = '',
   ) {
     super(message);
     this.name = 'ProviderError';

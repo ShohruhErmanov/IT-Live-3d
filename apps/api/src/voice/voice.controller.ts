@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { RateLimiter } from '../common/rate-limiter';
 import { ConversationsService } from '../conversations/conversations.service';
 import { VisitorsService } from '../visitors/visitors.service';
+import { sendSpeech } from './send-speech';
 import { VoiceService } from './voice.service';
 import { assertRecording } from './wav';
 
@@ -24,7 +25,7 @@ export class VoiceController {
     @Body() body: unknown,
     @Req() request: Request,
   ): Promise<{ data: { text: string } }> {
-    const locale = await this.authorize(id, request);
+    const locale = await this.authorize(id, request, 'audio');
     assertRecording(body);
     return { data: { text: await this.voice.transcribe(body, locale) } };
   }
@@ -36,15 +37,18 @@ export class VoiceController {
     @Req() request: Request,
     @Res() response: Response,
   ): Promise<void> {
-    await this.authorize(id, request);
-    const { audio, contentType } = await this.voice.speak(id, turnId);
-    response.status(200).set({ 'Content-Type': contentType, 'Cache-Control': 'no-store' }).send(audio);
+    await this.authorize(id, request, 'speech');
+    await sendSpeech(request, response, 'no-store', (left) => this.voice.speak(id, turnId, left));
   }
 
-  private async authorize(conversationId: string, request: Request): Promise<Locale> {
-    this.limiter.take('audioIp', request.ip ?? '');
+  private async authorize(
+    conversationId: string,
+    request: Request,
+    limit: 'audio' | 'speech',
+  ): Promise<Locale> {
+    this.limiter.take(`${limit}Ip`, request.ip ?? '');
     const visitorId = await this.visitors.identify(request);
-    this.limiter.take('audio', visitorId);
+    this.limiter.take(limit, visitorId);
     return (await this.conversations.find(conversationId, visitorId)).locale as Locale;
   }
 }

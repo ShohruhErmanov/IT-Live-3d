@@ -37,7 +37,8 @@ A visitor on a slow or metered connection gets the mobile file. If the file cann
 
 ### Mouth
 
-Azure sends no visemes for Uzbek, so the mouth is driven by the sound itself: loudness opens it, and the balance of low, middle and high
+With ElevenLabs the times of the letters choose between all eight shapes (`voice/mouth-track.ts`). Azure sends no times for Uzbek; then the
+mouth is driven by the sound itself: loudness opens it, and the balance of low, middle and high
 frequencies chooses between four shapes (open, wide, round, hiss). This looks like speech but is **not** phoneme-exact lip sync.
 
 ### Known limits of the model

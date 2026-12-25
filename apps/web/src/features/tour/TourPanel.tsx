@@ -4,8 +4,9 @@ import { tourRoom, useExperienceStore, type TourState } from '../../state/experi
 import { roomTexts, useRoomTexts, useTourContent } from '../../state/tour-content';
 import { PANEL, PRIMARY, SECONDARY } from '../experience/controls';
 import { Key } from '../experience/Key';
-import { Icon, IconButton, LevelMeter } from '../receptionist/controls';
+import { IconButton, LevelMeter } from '../receptionist/controls';
 import { useReceptionistStore } from '../receptionist/receptionist-store';
+import { VoiceControls } from '../receptionist/VoiceControls';
 import { speechLoudness } from '../receptionist/voice/speech-player';
 import { useNarrator } from './narrator';
 
@@ -13,6 +14,10 @@ import { useNarrator } from './narrator';
 function Subtitle() {
   const locale = useExperienceStore((s) => s.locale);
   const { parts, part, status } = useNarrator();
+  const hidden = useTourContent((s) => s.data?.subtitles === false);
+  const heard = useReceptionistStore((s) => s.receptionist.audible && !s.muted);
+  // Staff may leave out the subtitles, but nobody is left with neither voice nor text.
+  if (hidden && heard && status === 'playing') return null;
   const text = parts[part]?.text[locale];
   return (
     <p
@@ -30,49 +35,20 @@ function VoiceNotice() {
   const soundOn = useReceptionistStore((s) => s.soundOn);
   const connected = useTourContent((s) => s.data?.voice ?? false);
   const failed = useNarrator((s) => s.voiceFailed);
+  const blocked = useNarrator((s) => s.soundBlocked);
   const loading = useNarrator((s) => s.status === 'loading');
-  if (!soundOn) return null;
+  const textOnly = useTourContent((s) => s.data?.speech === 'text');
+  if (!soundOn || textOnly) return null;
   const message: MessageKey | null = !connected
     ? 'voiceMissing'
     : failed
-      ? 'voiceBroken'
+      ? blocked
+        ? 'tourSoundBlocked'
+        : 'voiceBroken'
       : loading
         ? 'voiceLoading'
         : null;
   return message && <p className="mt-1 text-xs text-on-surface-muted">{t(locale, message)}</p>;
-}
-
-function VoiceControls() {
-  const locale = useExperienceStore((s) => s.locale);
-  const soundOn = useReceptionistStore((s) => s.soundOn);
-  const toggleSound = useReceptionistStore((s) => s.toggleSound);
-  const connected = useTourContent((s) => s.data?.voice ?? false);
-  const muted = useNarrator((s) => s.muted);
-  const toggleMuted = useNarrator((s) => s.toggleMuted);
-  if (!connected) return null;
-  return (
-    <>
-      {soundOn && (
-        <IconButton
-          label={t(locale, muted ? 'unmute' : 'mute')}
-          icon={muted ? 'soundOff' : 'soundOn'}
-          onClick={toggleMuted}
-        />
-      )}
-      <button
-        type="button"
-        aria-label={t(locale, 'textOnly')}
-        aria-pressed={!soundOn}
-        onClick={toggleSound}
-        className="grid min-h-11 min-w-11 place-items-center rounded-control px-2 text-sm text-on-surface-muted hover:bg-surface-2 aria-pressed:bg-surface-2 aria-pressed:text-on-surface"
-      >
-        <span className="max-sm:hidden">{t(locale, 'textOnly')}</span>
-        <span className="sm:hidden">
-          <Icon name="text" />
-        </span>
-      </button>
-    </>
-  );
 }
 
 function Progress({ index, count }: { index: number; count: number }) {
@@ -95,6 +71,7 @@ function StopControls({ tour, last }: { tour: TourState; last: boolean }) {
   const { pause, resume, repeat, skip } = useNarrator.getState();
   const show = useReceptionistStore((s) => s.show);
   const chatOpen = useReceptionistStore((s) => s.open);
+  const voice = useTourContent((s) => s.data?.voice ?? false);
   const isTalking = status === 'loading' || status === 'playing';
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 max-sm:gap-x-1">
@@ -127,7 +104,7 @@ function StopControls({ tour, last }: { tour: TourState; last: boolean }) {
           />
         )}
         <IconButton label={t(locale, 'tourRepeat')} icon="repeat" onClick={repeat} />
-        <VoiceControls />
+        {voice && <VoiceControls />}
       </span>
     </div>
   );

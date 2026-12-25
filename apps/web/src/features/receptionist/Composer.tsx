@@ -1,18 +1,22 @@
 import { useEffect, useRef } from 'react';
-import { RECEPTIONIST_LIMITS } from '@itla/shared-types';
+import { RECEPTIONIST_LIMITS, SPOKEN_NOTICES, type Locale, type NoticeId } from '@itla/shared-types';
 import { t, type MessageKey } from '../../i18n/messages';
 import { useExperienceStore } from '../../state/experience-store';
 import { IconButton, LevelMeter, Notice } from './controls';
 import { recordingLoudness, useReceptionistStore, type VoiceProblem } from './receptionist-store';
 
-const PROBLEM: Record<VoiceProblem, MessageKey> = {
+const PROBLEM = {
   denied: 'micDenied',
   missing: 'micMissing',
   unsupported: 'micUnsupported',
-  'nothing-heard': 'nothingHeard',
-  'recognition-failed': 'recognitionFailed',
   'speech-failed': 'speechFailed',
-};
+  'sound-blocked': 'soundBlocked',
+} as const satisfies Partial<Record<VoiceProblem, MessageKey>>;
+
+const problemText = (problem: VoiceProblem, locale: Locale): string =>
+  problem in SPOKEN_NOTICES
+    ? SPOKEN_NOTICES[problem as NoticeId][locale]
+    : t(locale, PROBLEM[problem as keyof typeof PROBLEM]);
 
 /** Text field with microphone. Recognised speech only fills the field: the visitor checks it and sends it. */
 export function Composer() {
@@ -40,12 +44,12 @@ export function Composer() {
 
   const hint =
     microphone === 'asking'
-      ? 'micAsking'
+      ? t(locale, 'micAsking')
       : recording
-        ? 'micRecording'
+        ? t(locale, 'micRecording')
         : microphone === 'recognising'
-          ? 'micRecognising'
-          : voiceProblem && PROBLEM[voiceProblem];
+          ? t(locale, 'micRecognising')
+          : voiceProblem && problemText(voiceProblem, locale);
 
   return (
     <form
@@ -58,7 +62,7 @@ export function Composer() {
       {hint && (
         <div className="flex items-center gap-3">
           {recording && <LevelMeter level={recordingLoudness} />}
-          <Notice role={voiceProblem && microphone === 'off' ? 'alert' : 'status'}>{t(locale, hint)}</Notice>
+          <Notice role={voiceProblem && microphone === 'off' ? 'alert' : 'status'}>{hint}</Notice>
         </div>
       )}
       <div className="flex items-end gap-1">
@@ -92,7 +96,7 @@ export function Composer() {
           type="submit"
           label={t(locale, 'sendMessage')}
           icon="send"
-          disabled={processing || microphone !== 'off' || !input.trim()}
+          disabled={microphone !== 'off' || !input.trim()}
           className="bg-brand-600 text-white hover:bg-brand-700"
         />
       </div>

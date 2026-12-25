@@ -61,6 +61,8 @@ pnpm --filter @itla/api staff:create
 ```
 
 Language model, voice and semantic search are switched on with the `AI_*` variables in `.env`.
+The receptionist talks when `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` are filled in and the API has been restarted; `start.cmd` says
+what is missing.
 
 3D pipeline checks:
 

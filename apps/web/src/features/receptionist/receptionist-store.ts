@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import type { AssistantAction, AssistantTurn, ReceptionistConfig, RoomId } from '@itla/shared-types';
+import type {
+  AssistantAction,
+  AssistantTurn,
+  Locale,
+  NoticeId,
+  ReceptionistConfig,
+  RoomId,
+} from '@itla/shared-types';
 import { ROOM_REGISTRY, getRoom } from '@itla/scene-config';
 import { tourRoom, useExperienceStore } from '../../state/experience-store';
 import { dispatchExperienceAction } from '../../three/experience-actions';
@@ -7,13 +14,22 @@ import { onExperienceEvent } from '../../three/experience-events';
 import * as api from './api';
 import {
   INITIAL_STATE,
-  isAnswering,
   reduceReceptionist,
   type ReceptionistEvent,
   type ReceptionistState,
 } from './receptionist-machine';
 import { MicrophoneError, startRecording, type MicrophoneProblem, type Recording } from './voice/recorder';
-import { playSpeech, stopSpeech, unlockSound } from './voice/speech-player';
+import {
+  pauseSpeech,
+  playSpeech,
+  releaseSound,
+  resumeSpeech,
+  setMuted,
+  SoundBlockedError,
+  stopSpeech,
+  unlockSound,
+  type Sound,
+} from './voice/speech-player';
 
 export interface Entry {
   id: string;
@@ -21,11 +37,16 @@ export interface Entry {
   text: string;
   turn?: AssistantTurn;
   /** The message did not arrive; it can be sent again. */
-  failed?: 'NETWORK' | 'RATE_LIMITED' | 'CONFLICT';
+  failed?: Extract<NoticeId, 'not-sent' | 'too-many' | 'still-answering'>;
 }
 
 export type RequestForm = Extract<AssistantAction, { type: 'SHOW_BOOKING' | 'REQUEST_ADMIN_HANDOFF' }>;
-export type VoiceProblem = MicrophoneProblem | 'nothing-heard' | 'recognition-failed' | 'speech-failed';
+export type VoiceProblem =
+  | MicrophoneProblem
+  | Extract<NoticeId, 'nothing-heard' | 'not-understood'>
+  | 'speech-failed'
+  /** The voice is there, but the browser wants a click before it plays anything. */
+  | 'sound-blocked';
 
 interface ReceptionistStore {
   open: boolean;
@@ -38,10 +59,10 @@ interface ReceptionistStore {
   input: string;
   microphone: 'off' | 'asking' | 'recording' | 'recognising';
   voiceProblem: VoiceProblem | null;
-  /** Answers and the tour are read aloud. Off until the visitor starts a tour or wants it. */
+  /** She talks: every answer and the tour are heard. Off = the visitor wants only text. */
   soundOn: boolean;
-  /** The visitor has decided about the sound, so a tour does not switch it on again. */
-  soundChosen: boolean;
+  /** She goes on talking without being heard. */
+  muted: boolean;
   form: RequestForm | null;
 
   show: () => void;
@@ -55,9 +76,14 @@ interface ReceptionistStore {
   openForm: (form: RequestForm | null) => void;
   toggleMicrophone: () => Promise<void>;
   toggleSound: () => void;
-  /** A tour is meant to be heard; called from the click that starts it. */
+  toggleMuted: () => void;
+  /** Called from a click after which she will talk: browsers allow the sound only then. */
   startSound: () => void;
   stopSpeaking: () => void;
+  pauseSpeaking: () => void;
+  resumeSpeaking: () => void;
+  /** Says an answer again, also when the others are only read. */
+  replay: (entryId: string) => void;
   leave: () => void;
 }
 
@@ -65,6 +91,8 @@ interface ReceptionistStore {
 const readingTime = (text: string) => Math.min(9000, 1200 + text.length * 45);
 /** An error stays visible at its message; the receptionist herself is ready again after this time. */
 const ERROR_MS = 5000;
+/** Answers that can be heard again without asking the server. */
+const KEPT_SOUNDS = 4;
 
 const speechOf = (turn: AssistantTurn) => turn.actions.find((a) => a.type === 'SPEAK')?.text ?? '';
 const gestureOf = (turn: AssistantTurn) =>
@@ -96,70 +124,123 @@ let recording: Recording | null = null;
 
 export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
   let finishTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Counts answers, so that a late sound file does not talk over a newer answer. */
-  let answers = 0;
   /** Everything that belongs to one conversation; what arrives after the visitor has left is thrown away. */
   let visit = new AbortController();
+  /** The question that is being answered. A newer one takes its place. */
+  let question = new AbortController();
+  /** What she says at the moment, from the request for the sound to its end. Whatever comes next ends it. */
+  let speech = new AbortController();
+  /** Only in memory and only until the visitor leaves: answers belong to the conversation. */
+  const sounds = new Map<string, Promise<Sound>>();
+  const notices = new Map<string, Promise<Sound>>();
 
   const send = (event: ReceptionistEvent) =>
     set((s) => ({ receptionist: reduceReceptionist(s.receptionist, event) }));
 
-  const endAnswer = () => {
-    // A sound file that is still on its way must not start after the visitor said stop.
-    answers += 1;
+  /** From now on nothing of the last answer can be heard, also if its sound is still on the way. */
+  const hush = () => {
+    speech.abort();
+    speech = new AbortController();
     clearTimeout(finishTimer);
     stopSpeech();
+  };
+  const endAnswer = () => {
+    hush();
     send({ type: 'ANSWER_FINISHED' });
+  };
+  const isHeard = () => get().soundOn && get().config?.voice.output === true;
+
+  const kept = (store: Map<string, Promise<Sound>>, key: string, fetchSound: () => Promise<Sound>) => {
+    let sound = store.get(key);
+    if (!sound) {
+      sound = fetchSound();
+      store.set(key, sound);
+      // A failure is tried again next time.
+      sound.catch(() => store.delete(key));
+    }
+    return sound;
+  };
+  const answerSound = (turn: AssistantTurn, locale: Locale, signal: AbortSignal) => {
+    const sound = kept(sounds, turn.turnId, () =>
+      api.fetchSpeech(turn.conversationId, turn.turnId, locale, signal),
+    );
+    const [oldest] = sounds.keys();
+    if (sounds.size > KEPT_SOUNDS && oldest) sounds.delete(oldest);
+    return sound;
+  };
+  const noticeSound = (id: NoticeId) => {
+    const { locale } = useExperienceStore.getState();
+    return kept(notices, `${id}/${locale}`, () => api.fetchNotice(id, locale));
+  };
+  /** Without a connection there is no way to fetch the sentence that says so. */
+  const prepareNotice = () => {
+    if (isHeard()) noticeSound('not-sent').catch(() => undefined);
+  };
+
+  const startAnswer = (turn: AssistantTurn, greeting: boolean, audible: boolean) =>
+    send({ type: greeting ? 'GREETED' : 'ANSWER_STARTED', gesture: gestureOf(turn), audible });
+
+  const showSilently = (turn: AssistantTurn, greeting: boolean) => {
+    startAnswer(turn, greeting, false);
+    finishTimer = setTimeout(() => send({ type: 'ANSWER_FINISHED' }), readingTime(speechOf(turn)));
+  };
+
+  const sayAnswer = async (turn: AssistantTurn, greeting: boolean) => {
+    const { signal } = speech;
+    const locale = turn.actions.find((a) => a.type === 'SPEAK')?.locale ?? 'uz';
+    send({ type: 'SPEECH_REQUESTED' });
+    try {
+      const sound = await answerSound(turn, locale, signal);
+      if (signal.aborted) return;
+      await playSpeech(sound, () => startAnswer(turn, greeting, true));
+      if (!signal.aborted) send({ type: 'ANSWER_FINISHED' });
+    } catch (error) {
+      if (signal.aborted) return;
+      // The text is on the screen already: a silent answer is a small problem, not a failed one.
+      set({ voiceProblem: error instanceof SoundBlockedError ? 'sound-blocked' : 'speech-failed' });
+      showSilently(turn, greeting);
+    }
+  };
+
+  /** Says what went wrong, in the words that are on the screen. Without a voice they are only read. */
+  const sayNotice = async (id: NoticeId) => {
+    if (!isHeard()) return;
+    const { signal } = speech;
+    try {
+      const sound = await noticeSound(id);
+      if (signal.aborted) return;
+      await playSpeech(sound, () => {
+        clearTimeout(finishTimer);
+        send({ type: 'ANSWER_STARTED', gesture: 'talking', audible: true });
+      });
+      if (!signal.aborted) send({ type: 'ANSWER_FINISHED' });
+    } catch {
+      // A second message about the voice would only distract from the first.
+    }
   };
 
   const present = (turn: AssistantTurn, greeting: boolean) => {
-    const answer = ++answers;
-    clearTimeout(finishTimer);
-    stopSpeech();
+    hush();
     followLanguage(turn);
-    const text = speechOf(turn);
-    set((s) => ({ entries: [...s.entries, { id: turn.turnId, from: 'receptionist', text, turn }] }));
+    const entry: Entry = { id: turn.turnId, from: 'receptionist', text: speechOf(turn), turn };
+    set((s) => ({ entries: [...s.entries, entry] }));
     // The visitor has closed the panel meanwhile: the answer waits there, nobody starts to talk on their own.
     if (!get().open) return send({ type: 'ANSWER_PREPARED' });
-    const start = (audible: boolean) =>
-      send({ type: greeting ? 'GREETED' : 'ANSWER_STARTED', gesture: gestureOf(turn), audible });
     // Ending a tour moves nobody, so it needs no second click. Everything that moves the visitor stays a button.
     if (turn.actions.some((a) => a.type === 'END_TOUR')) dispatchExperienceAction({ type: 'END_TOUR' });
-
-    const showSilently = () => {
-      start(false);
-      finishTimer = setTimeout(() => send({ type: 'ANSWER_FINISHED' }), readingTime(text));
-    };
-    const { soundOn, config } = get();
-    if (!soundOn || !config?.voice.output) return showSilently();
-    send({ type: 'ANSWER_PREPARED' });
-    api
-      .fetchSpeech(turn.conversationId, turn.turnId)
-      .then(async (audio) => {
-        if (answer !== answers || !get().soundOn) return;
-        await playSpeech(audio, () => {
-          if (answer === answers) start(true);
-        });
-        if (answer === answers) send({ type: 'ANSWER_FINISHED' });
-      })
-      .catch(() => {
-        if (answer !== answers) return;
-        // The text is on the screen already: a silent answer is a small problem, not a failed one.
-        set({ voiceProblem: 'speech-failed' });
-        // The visitor may be recording the next question by now.
-        if (!isAnswering(get().receptionist) && get().microphone === 'off') showSilently();
-        else send({ type: 'ANSWER_FINISHED' });
-      });
+    if (isHeard()) void sayAnswer(turn, greeting);
+    else showSilently(turn, greeting);
   };
 
   const deliver = async (entry: Entry) => {
-    const { conversationId, receptionist } = get();
-    if (!conversationId || receptionist.status === 'processing') return;
-    const { signal } = visit;
+    const { conversationId } = get();
+    if (!conversationId) return;
+    question.abort();
+    question = new AbortController();
+    const signal = AbortSignal.any([visit.signal, question.signal]);
     cancelRecording();
-    clearTimeout(finishTimer);
-    stopSpeech();
-    answers += 1;
+    hush();
+    prepareNotice();
     send({ type: 'PROCESSING_STARTED' });
     try {
       const roomId = currentRoom();
@@ -169,19 +250,18 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
     } catch (error) {
       if (signal.aborted) return;
       const code = error instanceof api.ApiError ? error.code : 'NETWORK';
+      const failed =
+        code === 'RATE_LIMITED' ? 'too-many' : code === 'CONFLICT' ? 'still-answering' : 'not-sent';
       send({ type: 'FAILED' });
       finishTimer = setTimeout(() => send({ type: 'RECOVERED' }), ERROR_MS);
       set((s) => ({
-        entries: s.entries.map((e) =>
-          e.id === entry.id
-            ? { ...e, failed: code === 'RATE_LIMITED' || code === 'CONFLICT' ? code : 'NETWORK' }
-            : e,
-        ),
+        entries: s.entries.map((e) => (e.id === entry.id ? { ...e, failed } : e)),
         // Expired or switched off meanwhile: the next opening starts afresh.
         ...((code === 'NOT_FOUND' || code === 'UNAUTHENTICATED' || code === 'FORBIDDEN') && {
           connection: 'failed',
         }),
       }));
+      if (get().open) void sayNotice(failed);
     }
   };
 
@@ -194,17 +274,19 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
     set({ microphone: 'recognising' });
     /** Closed, left or written meanwhile: the words would appear in a field where nobody expects them. */
     const isUnwanted = () => signal.aborted || get().microphone !== 'recognising';
+    let problem: Extract<VoiceProblem, NoticeId> | null = null;
     try {
       const text = await api.transcribe(conversationId, await current.stop());
       if (isUnwanted()) return;
       if (text) set({ input: text.slice(0, 1000) });
-      else set({ voiceProblem: 'nothing-heard' });
+      else problem = 'nothing-heard';
     } catch {
       if (isUnwanted()) return;
-      set({ voiceProblem: 'recognition-failed' });
+      problem = 'not-understood';
     }
-    set({ microphone: 'off' });
+    set({ microphone: 'off', voiceProblem: problem });
     send({ type: 'VISITOR_STOPPED_SPEAKING' });
+    if (problem) void sayNotice(problem);
   };
 
   const cancelRecording = () => {
@@ -224,13 +306,14 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
     input: '',
     microphone: 'off',
     voiceProblem: null,
-    soundOn: false,
-    soundChosen: false,
+    soundOn: true,
+    muted: false,
     form: null,
 
     show: () => {
       if (document.pointerLockElement) document.exitPointerLock();
       set({ open: true });
+      get().startSound();
       if (get().connection === 'none') void get().connect();
     },
     hide: () => {
@@ -253,15 +336,19 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
         if (signal.aborted) return;
         set({ config, conversationId, connection: 'ready' });
         present(greeting, true);
+        prepareNotice();
       } catch {
         if (!signal.aborted) set({ connection: 'failed' });
       }
     },
-    setInput: (input) => set({ input }),
+    setInput: (input) => {
+      set({ input });
+      send({ type: input ? 'VISITOR_WRITES' : 'VISITOR_STOPPED_SPEAKING' });
+    },
     send: async (raw) => {
       const text = raw.trim();
-      if (!text || get().receptionist.status === 'processing') return;
-      if (get().soundOn) unlockSound();
+      if (!text) return;
+      get().startSound();
       const entry: Entry = { id: crypto.randomUUID(), from: 'visitor', text };
       set((s) => ({ entries: [...s.entries, entry], input: '', voiceProblem: null }));
       await deliver(entry);
@@ -305,20 +392,45 @@ export const useReceptionistStore = create<ReceptionistStore>()((set, get) => {
     },
     toggleSound: () => {
       const soundOn = !get().soundOn;
-      if (soundOn) unlockSound();
-      else endAnswer();
-      set({ soundOn, soundChosen: true, voiceProblem: null });
+      if (!soundOn) endAnswer();
+      set({ soundOn, voiceProblem: null });
+      get().startSound();
+    },
+    toggleMuted: () => {
+      const muted = !get().muted;
+      set({ muted });
+      setMuted(muted);
     },
     startSound: () => {
-      if (!get().soundChosen) set({ soundOn: true });
       if (get().soundOn) unlockSound();
     },
     stopSpeaking: endAnswer,
+    pauseSpeaking: () => {
+      if (pauseSpeech()) send({ type: 'ANSWER_PAUSED' });
+    },
+    resumeSpeaking: () => {
+      unlockSound();
+      // The gesture of the answer has been made already.
+      if (resumeSpeech()) send({ type: 'ANSWER_STARTED', gesture: 'talking', audible: true });
+      else endAnswer();
+    },
+    replay: (entryId) => {
+      const { entries, config, receptionist } = get();
+      const turn = entries.find((e) => e.id === entryId)?.turn;
+      if (!turn || !config?.voice.output || receptionist.status === 'processing') return;
+      cancelRecording();
+      hush();
+      unlockSound();
+      set({ voiceProblem: null });
+      void sayAnswer(turn, false);
+    },
     leave: () => {
-      answers += 1;
       visit.abort();
       visit = new AbortController();
       get().hide();
+      sounds.clear();
+      notices.clear();
+      releaseSound();
       set({
         connection: 'none',
         conversationId: null,

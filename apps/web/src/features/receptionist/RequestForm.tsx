@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import {
+  SPOKEN_NOTICES,
   AGE_BANDS,
   RECEPTIONIST_LIMITS,
   type AgeBand,
@@ -281,7 +282,9 @@ export function RequestForm({ form }: { form: Form }) {
         {errors.consent && <p className="mt-1 text-sm text-red-300">{t(locale, errors.consent)}</p>}
       </div>
       {(state === 'failed' || state === 'too-many') && (
-        <Notice role="alert">{t(locale, state === 'failed' ? 'formFailed' : 'tooMany')}</Notice>
+        <Notice role="alert">
+          {state === 'failed' ? t(locale, 'formFailed') : SPOKEN_NOTICES['too-many'][locale]}
+        </Notice>
       )}
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={PRIMARY} disabled={state === 'sending'}>

@@ -1,4 +1,11 @@
-import type { AgeBand, InterestTag, Locale, PublicCourse, VisitorNeeds } from '@itla/shared-types';
+import type {
+  AgeBand,
+  InterestTag,
+  Locale,
+  PublicCourse,
+  ReceptionistSettings,
+  VisitorNeeds,
+} from '@itla/shared-types';
 
 /**
  * Fixed sentences of the receptionist. They state nothing about the academy that is not certain: offers, prices and
@@ -7,7 +14,7 @@ import type { AgeBand, InterestTag, Locale, PublicCourse, VisitorNeeds } from '@
 export const PHRASES = {
   uz: {
     greeting:
-      "Assalomu alaykum! IT LIVE Academy'ga xush kelibsiz! Men akademiyamizning virtual administratoriman. Sizga kurslarimiz, o'quv jarayonlari va akademiyamiz haqida ma'lumot berishim mumkin. Sizni qaysi yo'nalish qiziqtiradi?",
+      "Assalomu alaykum! IT LIVE Academy markaziga xush kelibsiz. Men markazimizning virtual administratoriman. Sizga kurslarimiz, dars jarayonlari va o'quv xonalarimiz haqida batafsil ma'lumot beraman. Sizni qaysi yo'nalish qiziqtiradi?",
     hello: 'Assalomu alaykum! Sizga qanday yordam bera olaman?',
     goodbye: "Tashrifingiz uchun rahmat! Savolingiz bo'lsa, istalgan vaqtda yozing.",
     identity:
@@ -56,7 +63,7 @@ export const PHRASES = {
   },
   ru: {
     greeting:
-      'Здравствуйте! Добро пожаловать в IT LIVE Academy! Я виртуальный администратор нашей академии. Могу рассказать о курсах, учебном процессе и самой академии. Какое направление вас интересует?',
+      'Здравствуйте! Добро пожаловать в центр IT LIVE Academy. Я виртуальный администратор нашего центра. Подробно расскажу о курсах, о том, как проходят занятия, и об учебных кабинетах. Какое направление вас интересует?',
     hello: 'Здравствуйте! Чем могу помочь?',
     goodbye: 'Спасибо за визит! Если появятся вопросы, пишите в любое время.',
     identity:
@@ -103,7 +110,7 @@ export const PHRASES = {
   },
   en: {
     greeting:
-      "Hello and welcome to IT LIVE Academy! I'm the academy's virtual receptionist. I can tell you about our courses, how lessons work and the academy itself. Which direction interests you?",
+      "Hello and welcome to IT LIVE Academy! I'm the academy's virtual receptionist. I'll gladly tell you all about our courses, how lessons work and our classrooms. Which direction interests you?",
     hello: 'Hello! How can I help you?',
     goodbye: 'Thank you for visiting! Write any time if you have a question.',
     identity:
@@ -337,3 +344,7 @@ export function courseFacts(course: PublicCourse, locale: Locale): string[] {
   ];
   return lines.filter(([, value]) => value !== null).map(([name, value]) => `${name}: ${value}`);
 }
+
+/** First words of a conversation: those of the staff, otherwise the standard ones. */
+export const greetingFor = (settings: ReceptionistSettings, locale: Locale): string =>
+  settings.greeting?.[locale] ?? PHRASES[locale].greeting;

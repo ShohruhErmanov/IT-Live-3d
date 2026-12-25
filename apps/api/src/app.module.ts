@@ -30,6 +30,7 @@ import { TourSpeechService } from './tour/tour-speech.service';
 import { TourController } from './tour/tour.controller';
 import { VisitorsService } from './visitors/visitors.service';
 import { VoiceController } from './voice/voice.controller';
+import { SpeechService } from './voice/speech.service';
 import { VoiceService } from './voice/voice.service';
 
 /** One flat module: the API is small, and every service is used by several others (docs/BACKEND_ARCHITECTURE.md). */
@@ -63,6 +64,7 @@ export class AppModule {
         AiResponder,
         ConversationsService,
         VisitorsService,
+        SpeechService,
         VoiceService,
         RoomsService,
         TourSpeechService,
