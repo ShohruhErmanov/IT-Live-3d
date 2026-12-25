@@ -8,6 +8,7 @@ import {
   mergeNeeds,
   MODEL_ANSWER_JSON_SCHEMA,
   ModelAnswerSchema,
+  SHOWN_OBJECTS,
   systemPrompt,
   turnPrompt,
   type ModelAnswer,
@@ -84,13 +85,14 @@ export class AiResponder {
         .filter((s) => s && s.length <= ASSISTANT_LIMITS.maxSuggestionChars)
         .slice(0, 3),
       needs: mergeNeeds(input.needs, answer.needs),
+      ...(answer.actions.some((a) => a.type === 'say_goodbye') && { gesture: 'goodbye' as const }),
     };
   }
 }
 
 /** Translates the model's proposals into real actions. A proposal without a valid target is dropped, never guessed. */
 function toActions(answer: ModelAnswer, sources: readonly PromptSource[]): AssistantAction[] {
-  const actions = answer.actions.slice(0, 2).flatMap(({ type, room, course }): AssistantAction[] => {
+  const actions = answer.actions.slice(0, 2).flatMap(({ type, room, object, course }): AssistantAction[] => {
     const courseId = sources.find((s) => s.key === course)?.course?.course.id;
     switch (type) {
       case 'start_tour':
@@ -103,12 +105,18 @@ function toActions(answer: ModelAnswer, sources: readonly PromptSource[]): Assis
         return room ? [{ type: 'NAVIGATE_TO_ROOM', roomId: room }] : [];
       case 'show_room_info':
         return room ? [{ type: 'SHOW_ROOM_INFO', roomId: room }] : [];
+      case 'show_object': {
+        const shown = SHOWN_OBJECTS.find((o) => o.id === object);
+        return shown ? [{ type: 'FOCUS_OBJECT', sceneId: shown.sceneId, objectId: shown.id }] : [];
+      }
       case 'show_course':
         return courseId ? [{ type: 'SHOW_COURSE', courseId }] : [];
       case 'open_request_form':
         return [{ type: 'SHOW_BOOKING', ...(courseId && { courseId }) }];
       case 'connect_administrator':
         return [{ type: 'REQUEST_ADMIN_HANDOFF', reason: 'visitor_requested_human' }];
+      case 'say_goodbye':
+        return [];
     }
   });
   if (answer.grounding === 'unknown' && !actions.some((a) => a.type === 'REQUEST_ADMIN_HANDOFF')) {

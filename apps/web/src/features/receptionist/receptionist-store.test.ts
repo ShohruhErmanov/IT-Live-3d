@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantAction, AssistantTurn } from '@itla/shared-types';
 import { useExperienceStore } from '../../state/experience-store';
 import * as api from './api';
-import { connectToExperience, useReceptionistStore } from './receptionist-store';
+import { answeredBy, connectToExperience, useReceptionistStore } from './receptionist-store';
 import * as recorder from './voice/recorder';
 import { playSpeech } from './voice/speech-player';
 
@@ -14,6 +14,7 @@ vi.mock('./api', async (original) => ({
   setConversationLocale: vi.fn(),
   transcribe: vi.fn(),
   fetchSpeech: vi.fn(),
+  explainTourStop: vi.fn(),
 }));
 vi.mock('./voice/recorder', async (original) => ({
   ...(await original<typeof recorder>()),
@@ -89,6 +90,28 @@ describe('conversation', () => {
     expect(tour().tour).toBeNull();
   });
 
+  it('explains a stop on arrival and falls silent when the visitor goes on', async () => {
+    vi.mocked(api.explainTourStop).mockResolvedValue(
+      turn('Bu kirish', { type: 'PLAY_ANIMATION', animation: 'pointing', loop: false }),
+    );
+    tour().startTour();
+    expect(api.explainTourStop).not.toHaveBeenCalled();
+    tour().arrive(tour().travel.id);
+    await vi.waitFor(() => expect(chat().entries.at(-1)?.text).toBe('Bu kirish'));
+    expect(api.explainTourStop).toHaveBeenCalledWith(id, 'entrance');
+    expect(chat().receptionist).toMatchObject({ status: 'explaining', gesture: 'pointing', guiding: true });
+    tour().nextStop();
+    expect(chat().receptionist.status).toBe('guiding');
+  });
+
+  it('shows a stop with a gesture when the conversation is not available', async () => {
+    vi.mocked(api.explainTourStop).mockRejectedValue(new api.ApiError('NETWORK'));
+    tour().startTour();
+    tour().arrive(tour().travel.id);
+    await vi.waitFor(() => expect(chat().receptionist.gesture).toBe('pointing'));
+    expect(chat().voiceProblem).toBeNull();
+  });
+
   it('keeps a message that did not arrive and sends it again on request', async () => {
     vi.mocked(api.sendMessage).mockRejectedValueOnce(new api.ApiError('RATE_LIMITED'));
     await chat().send('Savol');
@@ -110,10 +133,33 @@ describe('conversation', () => {
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
   });
 
+  it('says so when a prepared answer replaces the model', async () => {
+    expect(answeredBy(chat())).toBe('guided');
+    useReceptionistStore.setState((s) => ({ config: { ...s.config!, mode: 'ai' } }));
+    expect(answeredBy(chat())).toBe('ai');
+    vi.mocked(api.sendMessage).mockResolvedValueOnce(turn('Tayyor javob'));
+    await chat().send('Savol');
+    expect(answeredBy(chat())).toBe('ai-failed');
+    vi.mocked(api.sendMessage).mockResolvedValueOnce({ ...turn('Model javobi'), mode: 'ai' });
+    await chat().send('Savol');
+    expect(answeredBy(chat())).toBe('ai');
+  });
+
   it('tells the server when the visitor chooses a language', () => {
     tour().setLocale('ru');
     expect(api.setConversationLocale).toHaveBeenCalledWith(id, 'ru');
     tour().setLocale('uz');
+  });
+
+  it('shows everything in the language of the answer, without fixing it for the visitor', async () => {
+    const answer = turn('Здравствуйте');
+    answer.actions[0] = { type: 'SPEAK', text: 'Здравствуйте', locale: 'ru' };
+    vi.mocked(api.sendMessage).mockResolvedValue(answer);
+    await chat().send('Здравствуйте');
+    expect(tour().locale).toBe('ru');
+    expect(api.setConversationLocale).not.toHaveBeenCalled();
+    tour().setLocale('uz');
+    expect(api.setConversationLocale).toHaveBeenCalledWith(id, 'uz');
   });
 });
 
@@ -158,6 +204,40 @@ describe('voice', () => {
     vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
     await chat().send('Savol');
     expect(chat().entries.at(-1)?.text).toBe('Javob');
+  });
+
+  it('starts to speak with the sound, not with the text, and stops when it ends', async () => {
+    chat().toggleSound();
+    let begin!: () => void;
+    let end!: () => void;
+    vi.mocked(api.fetchSpeech).mockResolvedValue(new ArrayBuffer(1));
+    vi.mocked(playSpeech).mockImplementation((_data, onStart) => {
+      begin = onStart;
+      return new Promise((resolve) => (end = resolve));
+    });
+    vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
+    await chat().send('Savol');
+    await vi.waitFor(() => expect(playSpeech).toHaveBeenCalled());
+    expect(chat().receptionist.status).toBe('idle');
+    begin();
+    expect(chat().receptionist).toMatchObject({ status: 'speaking', audible: true });
+    end();
+    await vi.waitFor(() => expect(chat().receptionist.status).toBe('idle'));
+  });
+
+  it('is silent and listens when the visitor interrupts, even if the sound arrives later', async () => {
+    chat().toggleSound();
+    let deliver!: (data: ArrayBuffer) => void;
+    vi.mocked(api.fetchSpeech).mockReturnValue(new Promise((resolve) => (deliver = resolve)));
+    vi.mocked(api.sendMessage).mockResolvedValue(turn('Javob'));
+    await chat().send('Savol');
+    vi.mocked(startRecording).mockResolvedValue(recording);
+    await chat().toggleMicrophone();
+    deliver(new ArrayBuffer(1));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(playSpeech).not.toHaveBeenCalled();
+    expect(chat().receptionist.status).toBe('listening');
   });
 
   it('keeps the written answer when the spoken one fails', async () => {

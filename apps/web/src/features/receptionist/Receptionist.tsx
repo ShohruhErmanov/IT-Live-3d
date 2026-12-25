@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { RECEPTIONIST_CHARACTER } from '@itla/scene-config';
 import { t, type MessageKey } from '../../i18n/messages';
 import { useExperienceStore } from '../../state/experience-store';
 import { PANEL, PRIMARY, SECONDARY } from '../experience/controls';
@@ -6,32 +7,60 @@ import { LanguageSwitch } from '../experience/LanguageSwitch';
 import { Composer } from './Composer';
 import { Icon, IconButton, LevelMeter, Notice } from './controls';
 import { MessageList } from './MessageList';
-import type { ReceptionistStatus } from './receptionist-machine';
-import { connectToExperience, useReceptionistStore } from './receptionist-store';
+import { isAnswering, type ReceptionistStatus } from './receptionist-machine';
+import { answeredBy, connectToExperience, useReceptionistStore } from './receptionist-store';
 import { RequestForm } from './RequestForm';
 import { speechLoudness } from './voice/speech-player';
 
 const STATUS: Record<ReceptionistStatus, MessageKey> = {
   idle: 'statusIdle',
-  greeting: 'statusSpeaking',
+  greeting: 'statusGreeting',
   listening: 'statusListening',
   processing: 'statusProcessing',
   speaking: 'statusSpeaking',
+  explaining: 'statusExplaining',
   guiding: 'statusGuiding',
+  goodbye: 'statusGoodbye',
   error: 'statusError',
 };
+
+const MODE = {
+  ai: 'modeAi',
+  'ai-failed': 'modeAiFailed',
+  guided: 'modeGuided',
+} as const satisfies Record<string, MessageKey>;
+
+/** The conversation can start anywhere; the figure stands in the hall. */
+function MeetButton() {
+  const locale = useExperienceStore((s) => s.locale);
+  const elsewhere = useExperienceStore(
+    (s) => s.started && !s.travelling && !s.tour && s.sceneId !== RECEPTIONIST_CHARACTER.sceneId,
+  );
+  const perform = useReceptionistStore((s) => s.perform);
+  if (!elsewhere) return null;
+  return (
+    <button
+      type="button"
+      className={`${SECONDARY} mb-1`}
+      onClick={() => perform({ type: 'RETURN_TO_RECEPTION' })}
+    >
+      {t(locale, 'meetReceptionist')}
+    </button>
+  );
+}
 
 function Header() {
   const locale = useExperienceStore((s) => s.locale);
   const status = useReceptionistStore((s) => s.receptionist.status);
+  const audible = useReceptionistStore((s) => isAnswering(s.receptionist) && s.receptionist.audible);
   const config = useReceptionistStore((s) => s.config);
+  const mode = useReceptionistStore(answeredBy);
   const connection = useReceptionistStore((s) => s.connection);
   const soundOn = useReceptionistStore((s) => s.soundOn);
   const toggleSound = useReceptionistStore((s) => s.toggleSound);
   const stopSpeaking = useReceptionistStore((s) => s.stopSpeaking);
   const hide = useReceptionistStore((s) => s.hide);
   const ready = connection === 'ready';
-  const speaking = status === 'speaking' || status === 'greeting';
 
   return (
     <header className="border-b border-white/10 py-2 pr-2 pl-4">
@@ -48,7 +77,7 @@ function Header() {
             </p>
           )}
         </div>
-        {ready && soundOn && speaking && (
+        {ready && audible && (
           <>
             <LevelMeter level={speechLoudness} />
             <IconButton label={t(locale, 'stopSpeaking')} icon="stop" onClick={stopSpeaking} />
@@ -63,11 +92,8 @@ function Header() {
         )}
         <IconButton label={t(locale, 'close')} icon="close" onClick={hide} />
       </div>
-      {ready && config && (
-        <p className="pb-1 text-xs text-on-surface-muted">
-          {t(locale, config.mode === 'ai' ? 'modeAi' : 'modeGuided')}
-        </p>
-      )}
+      {ready && config && <p className="pb-1 text-xs text-on-surface-muted">{t(locale, MODE[mode])}</p>}
+      {ready && <MeetButton />}
       <div className="sm:hidden">
         <LanguageSwitch />
       </div>
@@ -145,7 +171,7 @@ export function Receptionist() {
       onKeyDown={(event) => {
         if (event.key === 'Escape') hide();
       }}
-      className={`${PANEL} absolute right-4 bottom-4 flex max-h-[calc(100%-6rem)] min-h-64 w-[min(25rem,calc(100%-2rem))] flex-col bg-surface-1/95 sm:top-20 max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-[80%] max-sm:max-h-none max-sm:w-auto max-sm:rounded-b-none`}
+      className={`${PANEL} absolute right-4 bottom-4 flex max-h-[calc(100%-6rem)] min-h-64 w-[min(25rem,calc(100%-2rem))] flex-col bg-surface-1/95 sm:top-20 max-sm:inset-x-0 max-sm:bottom-0 max-sm:h-[62%] max-sm:max-h-none max-sm:w-auto max-sm:rounded-b-none`}
     >
       <Header />
       <Content />

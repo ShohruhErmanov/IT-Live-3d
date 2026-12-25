@@ -186,6 +186,8 @@ erDiagram
 | leads               | —                                | (status, createdAt), expiresAt    | visitor/conversation/assignee set null |
 | bookings            | —                                | (status, createdAt)               | cascade from lead                      |
 | audit_logs          | —                                | (entityType, entityId), createdAt | actor set null                         |
+| notifications       | leadId                           | see `schema.prisma`               | cascade from lead                      |
+| server_errors       | —                                | createdAt                         | —                                      |
 
 Additional DB-level checks to add in the first migration (Prisma doesn't model CHECK constraints; raw SQL in migration):
 `minAge <= maxAge`, `priceMinor >= 0`, `currency ~ '^[A-Z]{3}$'`, `studentAge BETWEEN 3 AND 99`,

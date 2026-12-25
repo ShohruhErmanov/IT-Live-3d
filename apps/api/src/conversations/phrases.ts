@@ -7,18 +7,22 @@ import type { AgeBand, InterestTag, Locale, PublicCourse, VisitorNeeds } from '@
 export const PHRASES = {
   uz: {
     greeting:
-      "Assalomu alaykum! Men IT LIVE akademiyasining virtual administratoriman, sun'iy yordamchiman. Sizni nima qiziqtiradi: kurslar, farzandingiz uchun yo'nalish yoki akademiya bilan tanishish?",
+      "Assalomu alaykum! IT LIVE Academy'ga xush kelibsiz! Men akademiyamizning virtual administratoriman. Sizga kurslarimiz, o'quv jarayonlari va akademiyamiz haqida ma'lumot berishim mumkin. Sizni qaysi yo'nalish qiziqtiradi?",
     hello: 'Assalomu alaykum! Sizga qanday yordam bera olaman?',
     goodbye: "Tashrifingiz uchun rahmat! Savolingiz bo'lsa, istalgan vaqtda yozing.",
     identity:
       "Men odam emasman: IT LIVE akademiyasining virtual administratoriman, ya'ni kompyuter dasturiman. Tasdiqlangan ma'lumotlar asosida javob beraman, qolganida sizni haqiqiy administrator bilan bog'layman.",
     unknown:
-      "Bu haqda menda tasdiqlangan ma'lumot yo'q, shuning uchun taxmin qilmayman. Administrator aniqlashtirib berishi kerak. So'rov qoldirsangiz, siz bilan bog'lanishadi.",
+      "Bu ma'lumotni hozir tasdiqlay olmayman. Sizga administratorimiz aniq ma'lumot berishi mumkin. So'rov qoldirsangiz, siz bilan bog'lanishadi.",
+    noPromise:
+      "Ishga joylashish yoki daromad haqida va'da bera olmayman. Bu borada akademiyaning rasmiy ma'lumotini administratorimiz aytadi, so'rov qoldirishingiz mumkin.",
     human: "Albatta. Ismingiz va aloqa ma'lumotingizni qoldiring, administrator siz bilan bog'lanadi.",
     tour: "Sizga akademiyani ko'rsataman: kirish, reception, xonalar va koworking. Tugmani bossangiz, birga yuramiz. Istalgan payt to'xtatishingiz mumkin.",
     endTour: "Sayohatni tugatdim. Endi o'zingiz erkin yurishingiz yoki savol berishingiz mumkin.",
     back: 'Tugmani bossangiz, reception oldiga qaytamiz.',
     room: 'Xohlasangiz, u yerga olib boraman.',
+    noSuchRoom: (rooms: string) =>
+      `3D akademiyada bunday nomli xona yo'q. Ko'rsata oladigan joylarim: ${rooms}. Xohlasangiz, hammasini birga aylanib chiqamiz.`,
     booking:
       "Sinov darsi uchun so'rov qoldirishingiz mumkin. Ism va telefon yoki email yetarli, farzandingizning ismi kerak emas. Bu hali band qilingan dars emas: vaqtni administrator siz bilan kelishadi.",
     noCourses:
@@ -51,18 +55,22 @@ export const PHRASES = {
   },
   ru: {
     greeting:
-      'Здравствуйте! Я виртуальный администратор академии IT LIVE, программа-помощник. Что вас интересует: курсы, направление для ребёнка или знакомство с академией?',
+      'Здравствуйте! Добро пожаловать в IT LIVE Academy! Я виртуальный администратор нашей академии. Могу рассказать о курсах, учебном процессе и самой академии. Какое направление вас интересует?',
     hello: 'Здравствуйте! Чем могу помочь?',
     goodbye: 'Спасибо за визит! Если появятся вопросы, пишите в любое время.',
     identity:
       'Я не человек, а виртуальный администратор академии IT LIVE, то есть компьютерная программа. Отвечаю по подтверждённым данным, а в остальном помогу связаться с настоящим администратором.',
     unknown:
-      'У меня нет подтверждённой информации об этом, поэтому гадать не буду. Это должен уточнить администратор. Оставьте заявку, и с вами свяжутся.',
+      'Сейчас я не могу подтвердить эту информацию. Точный ответ вам даст наш администратор. Оставьте заявку, и с вами свяжутся.',
+    noPromise:
+      'Я не могу обещать трудоустройство или доход. Официальную информацию академии об этом даст администратор, вы можете оставить заявку.',
     human: 'Конечно. Оставьте имя и контакт, и администратор свяжется с вами.',
     tour: 'Покажу вам академию: вход, ресепшн, комнаты и коворкинг. Нажмите кнопку, и пойдём вместе. Остановиться можно в любой момент.',
     endTour: 'Экскурсия завершена. Теперь можно свободно ходить или задать вопрос.',
     back: 'Нажмите кнопку, и мы вернёмся к ресепшн.',
     room: 'Если хотите, провожу вас туда.',
+    noSuchRoom: (rooms: string) =>
+      `В 3D-академии нет комнаты с таким названием. Могу показать: ${rooms}. Если хотите, пройдём по всем вместе.`,
     booking:
       'Вы можете оставить заявку на пробный урок. Достаточно имени и телефона или email, имя ребёнка не нужно. Это ещё не запись: время с вами согласует администратор.',
     noCourses:
@@ -93,18 +101,22 @@ export const PHRASES = {
   },
   en: {
     greeting:
-      "Hello! I'm the virtual receptionist of IT LIVE academy, a software assistant. What would you like to know about: courses, a direction for your child, or the academy itself?",
+      "Hello and welcome to IT LIVE Academy! I'm the academy's virtual receptionist. I can tell you about our courses, how lessons work and the academy itself. Which direction interests you?",
     hello: 'Hello! How can I help you?',
     goodbye: 'Thank you for visiting! Write any time if you have a question.',
     identity:
       "I'm not a person. I'm the virtual receptionist of IT LIVE academy, a computer program. I answer from confirmed information, and for everything else I can put you in touch with a real administrator.",
     unknown:
-      "I have no confirmed information about that, so I won't guess. An administrator needs to confirm it. Leave a request and they will contact you.",
+      "I can't confirm that right now. Our administrator can give you exact information. Leave a request and they will contact you.",
+    noPromise:
+      "I can't promise a job or an income. An administrator can tell you what the academy officially offers; you can leave a request.",
     human: 'Of course. Leave your name and a contact, and an administrator will get back to you.',
     tour: "I'll show you the academy: the entrance, reception, the rooms and the co-working space. Press the button and we'll walk together. You can stop at any time.",
     endTour: 'The tour has ended. You can now walk around freely or ask a question.',
     back: "Press the button and we'll go back to reception.",
     room: 'I can take you there if you like.',
+    noSuchRoom: (rooms: string) =>
+      `The 3D academy has no room with that name. I can show you: ${rooms}. If you like, we can walk through all of it together.`,
     booking:
       "You can leave a request for a trial lesson. A name and a phone number or e-mail are enough; your child's name is not needed. This is not a booking yet: an administrator will agree the time with you.",
     noCourses:

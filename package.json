@@ -26,6 +26,7 @@
     "blender:diagnose": "node scripts/blender-diagnose.mjs",
     "academy:3d": "node scripts/academy-3d.mjs",
     "academy:web": "node scripts/optimize-web-assets.mjs",
+    "academy:character": "node scripts/optimize-character.mjs",
     "validate:character": "node scripts/validate-character.mjs",
     "validate:glb": "node scripts/validate-glb.mjs",
     "smoke:api": "node scripts/smoke-api.mjs",

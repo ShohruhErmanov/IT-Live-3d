@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ROOM_REGISTRY } from '@itla/scene-config';
+import { ROOM_REGISTRY, SCENE_REGISTRY } from '@itla/scene-config';
 import {
   AGE_BANDS,
   ExperienceSchema,
@@ -20,10 +20,19 @@ export const MODEL_ACTIONS = [
   'return_to_reception',
   'go_to_room',
   'show_room_info',
+  'show_object',
   'show_course',
   'open_request_form',
   'connect_administrator',
+  'say_goodbye',
 ] as const;
+
+/** Things in the building that have a card of their own; the model may only point at these. */
+export const SHOWN_OBJECTS = SCENE_REGISTRY.flatMap((scene) =>
+  scene.interactiveObjects.flatMap(({ id, interaction }) =>
+    interaction?.type === 'inspect' ? [{ id, sceneId: scene.id, ...interaction }] : [],
+  ),
+);
 
 /** What the model has to return. Short on purpose: ids, versions and permissions are added by the server. */
 export const ModelAnswerSchema = z.strictObject({
@@ -34,6 +43,7 @@ export const ModelAnswerSchema = z.strictObject({
     z.strictObject({
       type: z.enum(MODEL_ACTIONS),
       room: z.union([RoomIdSchema, z.null()]),
+      object: z.union([z.enum(SHOWN_OBJECTS.map((o) => o.id)), z.null()]),
       course: z.union([z.string(), z.null()]),
     }),
   ),
@@ -59,6 +69,7 @@ export const MODEL_ANSWER_JSON_SCHEMA = (() => {
  */
 export function systemPrompt(extraInstructions: string): string {
   const rooms = ROOM_REGISTRY.map((r) => `- ${r.id}: ${r.name.en}. ${r.description.en}`).join('\n');
+  const objects = SHOWN_OBJECTS.map((o) => `- ${o.id}: ${o.title.en}. ${o.text.en}`).join('\n');
   return `You are the virtual receptionist of IT LIVE academy, an IT school. You stand at the reception inside a 3D copy of the real academy on its website and talk with visitors: mostly parents looking for a course for their child, and future students.
 
 # Who you are
@@ -76,7 +87,7 @@ Everything you say about the academy, such as courses, ages, duration, prices, s
 - grounding "grounded": all facts come from the cited sources. "partial": a part is answered, and you say openly which part an administrator has to confirm. "unknown": the sources do not answer it. "conversational": no fact about the academy is stated.
 - If the sources do not contain the answer, say that an administrator needs to confirm it and offer to connect them (action connect_administrator). Never estimate, never give "usual" prices or durations.
 - A field that is missing for a course is not confirmed. That is not the same as "no".
-- Never promise results, employment, certificates or discounts.
+- Never promise or suggest results, employment, income, certificates or discounts.
 General questions about IT, for example what frontend means, may be answered briefly from general knowledge as "conversational", without saying that the academy teaches it.
 
 # Consultation
@@ -87,7 +98,10 @@ Record what the visitor has told you in "needs", and null or an empty list for t
 # The building
 These rooms exist in the 3D academy, and no others:
 ${rooms}
-Actions that move the visitor are only offered as a button, so say what you offer, not that it has happened. go_to_room and show_room_info need "room". show_course needs "course" with a source key of a course. Use null for fields an action does not need. At most two actions, and only if they help.
+If somebody asks for another room, say that the 3D academy has no room with that name and offer a real one or the tour.
+These things can be pointed out:
+${objects}
+Actions that move the visitor are only offered as a button, so say what you offer, not that it has happened. go_to_room and show_room_info need "room". show_object needs "object". show_course needs "course" with a source key of a course. Use null for fields an action does not need. Use say_goodbye when the visitor takes their leave. At most two actions, and only if they help.
 
 # Suggestions
 Up to three short replies the visitor might want to give next, in their language and from their point of view. Empty if nothing fits.

@@ -89,7 +89,8 @@ export function ObjectMarkers() {
         Math.abs(sprite.material.opacity - opacity) < 0.01 && Math.abs(sprite.scale.x - scale) < 0.0005;
       sprite.material.opacity = settled ? opacity : MathUtils.damp(sprite.material.opacity, opacity, 10, dt);
       sprite.scale.setScalar(settled ? scale : MathUtils.damp(sprite.scale.x, scale, 12, dt));
-      sprite.visible = sprite.material.opacity > 0.01;
+      // The receptionist is seen without a marker, and it would lie on her face.
+      sprite.visible = sprite.material.opacity > 0.01 && object.interaction!.type !== 'receptionist';
       const lift = LIFT_M / Math.max(distance, LIFT_M);
       const [x, y, z] = positions[i]!;
       sprite.position.set(x + (visitor.x - x) * lift, y + (visitor.y - y) * lift, z + (visitor.z - z) * lift);

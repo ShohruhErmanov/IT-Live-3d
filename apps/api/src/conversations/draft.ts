@@ -1,5 +1,6 @@
 import type {
   AssistantAction,
+  CharacterAnimationId,
   Grounding,
   KnowledgeSourceRef,
   Locale,
@@ -18,6 +19,8 @@ export interface Draft {
   actions: AssistantAction[];
   suggestions: string[];
   needs: VisitorNeeds;
+  /** What the figure does instead of the gesture that belongs to the grounding. */
+  gesture?: CharacterAnimationId;
   /** The question of the needs assessment that this answer ends with. */
   asked?: keyof VisitorNeeds;
 }

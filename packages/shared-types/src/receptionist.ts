@@ -90,6 +90,10 @@ export const SendMessageRequestSchema = z.strictObject({
 });
 export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;
 
+/** The visitor has arrived at a stop of the guided tour and hears about it. The server knows the text. */
+export const ExplainTourStopRequestSchema = z.strictObject({ stopId: z.string().min(1).max(64) });
+export type ExplainTourStopRequest = z.infer<typeof ExplainTourStopRequestSchema>;
+
 /** Choosing a language by hand keeps it for the rest of the conversation. */
 export const UpdateConversationRequestSchema = z.strictObject({ locale: LocaleSchema });
 

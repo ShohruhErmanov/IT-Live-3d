@@ -1,11 +1,49 @@
 # Virtual Salesperson — Character Pipeline
 
-**State (24 December 2026): no character has been modelled.** The web app is ready for one: contract in
-`packages/scene-config/src/character.ts`, playback in `apps/web/src/three/receptionist`.
+**State (25 December 2026): the receptionist exists and stands in the academy.** She is a fictional woman of about 28 with black hair and
+a dark blue suit. No photo of a real person was used. Sections 1 to 6 are the requirements; this part describes what was built.
 
-To add a model: export `receptionist.glb` to `blender/exports/web/desktop` and `…/mobile`, run
-`pnpm validate:character <file> desktop` and `… mobile`, then enter both file sizes in `RECEPTIONIST_CHARACTER.files`. The empty
-`salesperson_spawn` in `build_academy.py` marks the place. It is written to the GLB with the next export; the app uses the registry.
+| What              | Where                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Build script      | `blender/scripts/build_receptionist.py`: body, clothes, rig, shape keys and all ten clips                    |
+| Raw files         | `blender/exports/characters/receptionist_{desktop,mobile}.glb`                                               |
+| Files for the web | `blender/exports/web/{desktop,mobile}/receptionist.glb`, made by `scripts/optimize-character.mjs`            |
+| Contract          | `packages/scene-config/src/character.ts`                                                                     |
+| Playback          | `apps/web/src/three/receptionist`, mouth shapes in `apps/web/src/features/receptionist/voice/mouth-shape.ts` |
+
+### Sources and licence
+
+MakeHuman body and clothes through the Blender add-on [MPFB](https://extensions.blender.org/add-ons/mpfb/) 2.0.18 (GPL; its output is
+free) and five [asset packs](https://static.makehumancommunity.org/assets/assetpacks.html) that are published under **CC0**:
+`system_assets`, `suits01`, `skins01`, `faceunits01`, `visemes02`. They are not in the repository.
+
+### Build it again
+
+1. Install MPFB into a Blender profile of its own, so that the normal Blender settings stay untouched, and unpack every pack into
+   `<assets>/<pack>/x`.
+2. `BLENDER_USER_RESOURCES=<profile> blender -b --factory-startup -P blender/scripts/build_receptionist.py -- <assets> blender/exports/characters`
+3. `pnpm academy:character`
+4. `pnpm validate:character blender/exports/web/desktop/receptionist.glb desktop`, then the same for `mobile`.
+
+### Result
+
+|            | Desktop     | Mobile       | Limit           |
+| ---------- | ----------- | ------------ | --------------- |
+| Triangles  | 47,810      | under 20,000 | 50,000 / 20,000 |
+| File       | 1,450,056 B | 1,095,100 B  | about 1.5 MB    |
+| Shape keys | 16          | 16           | 32              |
+
+A visitor on a slow or metered connection gets the mobile file. If the file cannot be loaded, the conversation works without a figure.
+
+### Mouth
+
+Azure sends no visemes for Uzbek, so the mouth is driven by the sound itself: loudness opens it, and the balance of low, middle and high
+frequencies chooses between four shapes (open, wide, round, hiss). This looks like speech but is **not** phoneme-exact lip sync.
+
+### Known limits of the model
+
+- Hair and clothes move with the body only; there is no cloth or hair simulation. The figure is stylised, not photorealistic.
+- `walking` exists as a clip. During the tour she is already standing at each stop; she does not walk beside the visitor.
 
 ## 1. Requirements
 

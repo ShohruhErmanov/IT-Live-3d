@@ -12,7 +12,17 @@ describe('intents', () => {
     ["Administrator bilan bog'laning.", 'human'],
     ['Siz robotmisiz?', 'identity'],
     ["Oshxonani ko'rsating", 'room'],
+    ["Receptionni ko'rsating.", 'room'],
+    ['Scratch xonasiga olib boring.', 'room'],
+    ["Frontend xonasini ko'rsat.", 'unknown-room'],
+    ['Покажите комнату фронтенда', 'unknown-room'],
+    ['Show me the frontend room', 'unknown-room'],
+    ["O'quv xonalarini aylantirib ko'rsating.", 'tour'],
     ['Narxi qancha?', 'price'],
+    ['Kurs tugagach ish topib berasizlarmi?', 'outcome'],
+    ['Kurs tugagach sertifikat beriladimi?', 'certificate'],
+    ['Гарантируете трудоустройство?', 'outcome'],
+    ['Will I get a job after the course?', 'outcome'],
     ['Assalomu alaykum', 'greeting'],
     ['Расскажите об академии.', 'about'],
     ['Какой курс подойдёт моему ребёнку?', 'recommend'],
@@ -23,6 +33,8 @@ describe('intents', () => {
     ['Where is the kitchen?', 'room'],
     ['Are you a real person?', 'identity'],
     ['What courses do you have?', 'courses'],
+    ['Which courses do you have?', 'courses'],
+    ['Qaysi kurslar bor?', 'courses'],
     ['Ertaga ob-havo qanday?', null],
   ])('understands "%s" as %s', (text, intent) => {
     expect(detectIntent(text)).toBe(intent);
@@ -31,7 +43,8 @@ describe('intents', () => {
   it('finds only rooms that exist', () => {
     expect(findRoom("Koworkingni ko'rsating")).toBe('study-room');
     expect(findRoom("Kiberxavfsizlik laboratoriyasini ko'rsating")).toBeNull();
-    expect(detectIntent('Take me to the server room')).toBeNull();
+    expect(findRoom('Take me to the server room')).toBeNull();
+    expect(detectIntent('Take me to the server room')).toBe('unknown-room');
   });
 
   it('reads needs, and bare answers only for the question asked', () => {
@@ -45,5 +58,6 @@ describe('intents', () => {
     expect(readNeeds('11', 'ageBand')).toEqual({ ageBand: '10-12' });
     expect(readNeeds('нет', 'experience')).toEqual({ experience: 'none' });
     expect(readNeeds('150 yosh')).toEqual({});
+    expect(readNeeds('Hech qachon dasturlamagan', 'experience')).toMatchObject({ experience: 'none' });
   });
 });

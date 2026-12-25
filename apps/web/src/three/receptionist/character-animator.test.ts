@@ -9,6 +9,7 @@ import {
   VectorKeyframeTrack,
 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { SILENT_MOUTH, type MouthShape } from '../../features/receptionist/voice/mouth-shape';
 import { CharacterAnimator } from './character-animator';
 
 const clip = (name: string, seconds = 1) =>
@@ -31,8 +32,8 @@ function model(morphs: string[] = []) {
   root.add(hips, face);
   return { root, head, face };
 }
-const run = (animator: CharacterAnimator, seconds: number, loudness = 0, angle = 0) => {
-  for (let t = 0; t < seconds; t += 1 / 60) animator.update(1 / 60, loudness, angle);
+const run = (animator: CharacterAnimator, seconds: number, mouth: Partial<MouthShape> = {}, angle = 0) => {
+  for (let t = 0; t < seconds; t += 1 / 60) animator.update(1 / 60, { ...SILENT_MOUTH, ...mouth }, angle);
 };
 
 describe('character animator', () => {
@@ -46,20 +47,45 @@ describe('character animator', () => {
     expect(animator.play('thinking')).toBe('idle');
   });
 
-  it('returns to idle after a gesture', () => {
-    const animator = new CharacterAnimator(model().root, [clip('ACT_idle'), clip('ACT_waving', 0.5)]);
-    expect(animator.play('greeting')).toBe('waving');
+  it('plays a gesture once although it is wanted in every frame, then goes on as told', () => {
+    const clips = [clip('ACT_idle'), clip('ACT_talking'), clip('ACT_waving', 0.5)];
+    const animator = new CharacterAnimator(model().root, clips);
+    expect(animator.play('greeting', 'talking')).toBe('waving');
     run(animator, 1);
-    // Already idle again: playing the gesture once more really starts it.
-    expect(animator.play('waving')).toBe('waving');
+    expect(animator.play('greeting', 'talking')).toBe('talking');
+    expect(animator.play('greeting')).toBe('idle');
+    animator.play('listening');
+    expect(animator.play('greeting')).toBe('waving');
   });
 
-  it('moves the mouth with the loudness, and only if there is a mouth', () => {
+  it('forms vowels with a model that has mouth shapes, in every mesh that has them', () => {
+    const { root, face } = model(['viseme_aa', 'viseme_I', 'viseme_O', 'viseme_SS', 'jawOpen']);
+    const animator = new CharacterAnimator(root, [clip('ACT_idle')]);
+    run(animator, 0.5, { open: 0.8, round: 0.8 });
+    const [open, wide, round, , jaw] = face.morphTargetInfluences!;
+    expect(round).toBeGreaterThan(open!);
+    expect(open).toBeGreaterThan(0);
+    expect([wide, jaw]).toEqual([0, 0]);
+  });
+
+  it('smiles, but not over a spoken vowel', () => {
+    const { root, face } = model(['mouthSmileLeft']);
+    const animator = new CharacterAnimator(root, [clip('ACT_idle')]);
+    const smile = (open: number) => {
+      for (let i = 0; i < 120; i += 1)
+        animator.update(1 / 60, { ...SILENT_MOUTH, open }, 0, { smile: 0.5, attention: 0 });
+      return face.morphTargetInfluences![0]!;
+    };
+    expect(smile(0)).toBeCloseTo(0.5, 1);
+    expect(smile(1)).toBeLessThan(0.2);
+  });
+
+  it('moves the jaw with the loudness if there are no mouth shapes, and only if there is a jaw', () => {
     const talker = model(['jawOpen']);
     const animator = new CharacterAnimator(talker.root, [clip('ACT_idle')]);
-    run(animator, 0.5, 0.8);
+    run(animator, 0.5, { open: 0.8 });
     expect(talker.face.morphTargetInfluences![0]).toBeCloseTo(0.8, 1);
-    run(animator, 0.5, 0);
+    run(animator, 0.5);
     expect(talker.face.morphTargetInfluences![0]).toBeCloseTo(0, 1);
     expect(new CharacterAnimator(model().root, [clip('ACT_idle')]).canMoveMouth).toBe(false);
   });
@@ -68,11 +94,11 @@ describe('character animator', () => {
     const { root, head } = model();
     const animator = new CharacterAnimator(root, [clip('ACT_idle')]);
     const turn = () => new Euler().setFromQuaternion(head.quaternion, 'YXZ').y;
-    run(animator, 3, 0, 0.5);
+    run(animator, 3, {}, 0.5);
     expect(turn()).toBeCloseTo(0.5, 1);
-    run(animator, 3, 0, 1.4);
+    run(animator, 3, {}, 1.4);
     expect(turn()).toBeLessThan(0.9);
-    run(animator, 3, 0, Math.PI);
+    run(animator, 3, {}, Math.PI);
     expect(turn()).toBeCloseTo(0, 1);
   });
 });

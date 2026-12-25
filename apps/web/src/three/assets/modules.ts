@@ -1,5 +1,6 @@
 import type { AcademyModule } from '@itla/scene-config';
 import manifest from '../../../../../blender/exports/web/manifest.json';
+import receptionist from '../../../../../blender/exports/web/receptionist.json';
 import type { QualityTier } from '../../state/experience-store';
 
 const configuredBase = import.meta.env.VITE_ASSET_BASE_URL as string | undefined;
@@ -31,7 +32,7 @@ export function moduleFiles(id: AcademyModule, tier: QualityTier): Record<string
   };
 }
 
-/** The receptionist's model; it exists only once RECEPTIONIST_CHARACTER names its file sizes. */
+/** The receptionist's model. It changes independently of the building, so it has a version of its own. */
 export function characterUrl(tier: QualityTier): string {
-  return `${base(tier)}/receptionist.glb`;
+  return `${base(tier)}/receptionist.glb?v=${receptionist.version}`;
 }

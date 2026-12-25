@@ -27,10 +27,10 @@ Recordings and spoken answers are never stored by the API.
 
 Evaluated by documentation only, in December 2026. No provider was called.
 
-| Provider         | Uzbek recognition                                   | Uzbek voice                    | Russian, English |
-| ---------------- | --------------------------------------------------- | ------------------------------ | ---------------- |
-| **Azure Speech** | `uz-UZ` documented                                  | `uz-UZ` Madina, Sardor         | Yes              |
-| ElevenLabs       | Advertised; the vendor states different error rates | Not confirmed for this project | Yes              |
+| Provider         | Uzbek recognition    | Uzbek voice            | Russian, English |
+| ---------------- | -------------------- | ---------------------- | ---------------- |
+| **Azure Speech** | `uz-UZ` documented   | `uz-UZ` Madina, Sardor | Yes              |
+| ElevenLabs       | Listed by the vendor | Listed by the vendor   | Yes              |
 
 Azure was chosen because it documents Uzbek in both directions with one key. Sources:
 [languages](https://learn.microsoft.com/azure/ai-services/speech-service/language-support),
@@ -41,9 +41,15 @@ Azure was chosen because it documents Uzbek in both directions with one key. Sou
 **The quality of Uzbek speech is not verified.** Before voice is switched on for visitors, test it with at least 50 real sentences from
 adults and children, including course names, and let native speakers judge the voice. Prices and latency must be checked at that time too.
 
+Both have an adapter (`apps/api/src/ai/providers/{azure-speech,elevenlabs}.ts`). Neither has been called with a real key. The voice for
+each language is set in `.env` (`AI_TTS_VOICE_UZ`, `_RU`, `_EN`). The page "Ulanishlar" of the admin app makes one real test call.
+
 Another provider needs one class with `transcribe` or `synthesize` (`apps/api/src/ai/ai.types.ts`) and one line in the environment check.
 
 ## 4. Lip sync
 
-Azure documents that its Uzbek voices do not deliver visemes. The mouth therefore follows the loudness of the audio
-(`jawOpen` or `viseme_aa`). A model without these shape keys speaks with gestures only. No character model exists yet.
+Azure documents that its Uzbek voices do not deliver visemes. The mouth therefore follows the sound: loudness opens it, the balance of
+frequencies chooses between four shapes ([character pipeline](BLENDER_CHARACTER_PIPELINE.md)). It is not phoneme-exact.
+
+The state `speaking` and the movement of the mouth begin with the first sound, not with the request, and end with it. Pressing the
+microphone or "stop" ends the voice at once. Checked in a browser on 25 December 2026 with a synthetic English voice.

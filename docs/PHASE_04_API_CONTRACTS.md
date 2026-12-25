@@ -15,6 +15,7 @@ Browsers must send cookies (`credentials: 'include'`).
 | `POST /conversations/:id/messages`                | `{ text, roomId? }`             | `AssistantTurn`, or events (below)                        |
 | `POST /conversations/:id/transcriptions`          | `audio/wav`, 16 kHz mono 16 bit | `{ text }`                                                |
 | `POST /conversations/:id/messages/:turnId/speech` |                                 | Audio                                                     |
+| `POST /conversations/:id/tour-stops`              | `{ stopId }`                    | `AssistantTurn` with the reviewed text of the stop        |
 | `POST /leads` with `Idempotency-Key: <uuid>`      | `ConsultationRequestSchema`     | `{ requestId, status: 'received' }`                       |
 
 With `Accept: text/event-stream` a message is answered by `ConversationEvent`s:
@@ -31,20 +32,23 @@ or `{"type":"error","error":{…}}` as the last one.
 
 Cookie session. Changes need an `Origin` from `API_CORS_ORIGINS`.
 
-| Method and path                                                                | Permission                                 |
-| ------------------------------------------------------------------------------ | ------------------------------------------ |
-| `POST /admin/auth/login`, `POST /admin/auth/logout`, `GET /admin/auth/me`      |                                            |
-| `GET /admin/overview`, `GET /admin/usage?days=1..90`                           | `viewOverview`                             |
-| `GET`, `PUT /admin/settings`                                                   | `manageSettings`                           |
-| `GET`, `POST /admin/courses`, `PUT /admin/courses/:id`                         | `editContent`; published: `publishContent` |
-| `PATCH /admin/courses/:id/status`                                              | `publishContent`                           |
-| `GET`, `POST /admin/knowledge`, `PUT /admin/knowledge/:id`, `POST …/:id/index` | `editContent`                              |
-| `POST /admin/knowledge/:id/transitions`: `submit`, `return`                    | `editContent`                              |
-| The same: `approve`, `retire`                                                  | `publishContent`                           |
-| `GET /admin/leads`, `PATCH /admin/leads/:id`                                   | `manageLeads`                              |
-| `DELETE /admin/leads/:id`                                                      | `deleteLeads`                              |
-| `GET /admin/conversations`, `GET /admin/conversations/:id/messages`            | `viewConversations`                        |
-| `GET /admin/questions`, `PATCH /admin/questions/:id`                           | `editContent`                              |
+| Method and path                                                                                          | Permission                                 |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `POST /admin/auth/login`, `POST /admin/auth/logout`, `GET /admin/auth/me`                                |                                            |
+| `GET /admin/overview`, `GET /admin/usage?days=1..90`                                                     | `viewOverview`                             |
+| `GET /admin/errors`                                                                                      | `viewOverview`                             |
+| `GET`, `PUT /admin/settings`                                                                             | `manageSettings`                           |
+| `POST /admin/providers/:kind/check`, `POST /admin/notifications/test`, `POST /admin/notifications/retry` | `manageSettings`                           |
+| `GET /admin/readiness`, `POST /admin/knowledge/index`                                                    | `editContent`                              |
+| `GET`, `POST /admin/courses`, `PUT /admin/courses/:id`                                                   | `editContent`; published: `publishContent` |
+| `PATCH /admin/courses/:id/status`                                                                        | `publishContent`                           |
+| `GET`, `POST /admin/knowledge`, `PUT /admin/knowledge/:id`, `POST …/:id/index`                           | `editContent`                              |
+| `POST /admin/knowledge/:id/transitions`: `submit`, `return`                                              | `editContent`                              |
+| The same: `approve`, `retire`                                                                            | `publishContent`                           |
+| `GET /admin/leads`, `PATCH /admin/leads/:id`                                                             | `manageLeads`                              |
+| `DELETE /admin/leads/:id`                                                                                | `deleteLeads`                              |
+| `GET /admin/conversations`, `GET /admin/conversations/:id/messages`                                      | `viewConversations`                        |
+| `GET /admin/questions`, `PATCH /admin/questions/:id`                                                     | `editContent`                              |
 
 | Permission          | OWNER | ADMIN | CONTENT_MANAGER | SALES_MANAGER | VIEWER |
 | ------------------- | ----- | ----- | --------------- | ------------- | ------ |

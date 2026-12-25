@@ -320,7 +320,9 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
     walkAreas: [
       floor('landing', [-0.45, 2.5], [-5.45, -4.2], F),
       floor('hall-south', [0.65, 2.5], [-5.45, -1.8], F),
-      floor('hall-north', [0.4, 2.5], [-1.8, 3.95], F),
+      // Narrower where the receptionist stands, so that nobody walks through her.
+      floor('hall-reception', [1, 2.5], [-1.8, -0.4], F),
+      floor('hall-north', [0.4, 2.5], [-0.4, 3.95], F),
       floor('kitchen-corridor', [-7.09, 2.46], [0.45, 1.2], F),
       floor('room-7-corridor', [2.06, 11.66], [-2.36, -2.04], F),
       floor('study-room-passage', [4.98, 5.36], [-4.05, -2.04], F),
@@ -331,10 +333,10 @@ export const SCENE_REGISTRY: readonly SceneDefinition[] = [
       object(
         'salesperson-anchor',
         'character-anchor',
-        [1.05, -5.4],
+        [0.55, -1.05],
         F + 1.5,
-        'Place of the virtual receptionist: at the wall between the doors of reception and HR. Provisional, the academy decides.',
-        { type: 'receptionist', reachM: 2.6, standAt: [1.05, F, -3.9] },
+        'Place of the virtual receptionist: beside the way through the hall, in view of everybody who comes up the stairs. Provisional, the academy decides.',
+        { type: 'receptionist', reachM: 2.6, standAt: [1.1, F, 2.75] },
       ),
       object(
         'reception-door',

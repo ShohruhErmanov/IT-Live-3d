@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
-import { hasPermission, type Permission, type StaffProfile } from '@itla/shared-types';
+import { hasPermission, type AdminOverview, type Permission, type StaffProfile } from '@itla/shared-types';
 import { ApiError, errorText, request, setSignedOutHandler } from './api';
+import { useLoad } from './hooks';
+import { ConnectionsPage } from './pages/ConnectionsPage';
 import { ConversationsPage } from './pages/ConversationsPage';
 import { CoursesPage } from './pages/CoursesPage';
+import { ErrorsPage } from './pages/ErrorsPage';
 import { KnowledgePage, type Draft } from './pages/KnowledgePage';
 import { LeadsPage } from './pages/LeadsPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { QuestionsPage } from './pages/QuestionsPage';
+import { ReadinessPage } from './pages/ReadinessPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ErrorNote, SECONDARY } from './ui';
 
@@ -19,22 +23,55 @@ const PAGES = {
   conversations: { text: 'Suhbatlar', permission: 'viewConversations' },
   courses: { text: 'Kurslar', permission: 'editContent' },
   knowledge: { text: 'Bilimlar bazasi', permission: 'editContent' },
+  readiness: { text: "Yetishmayotgan ma'lumotlar", permission: 'editContent' },
   settings: { text: 'Sozlamalar', permission: 'manageSettings' },
+  connections: { text: 'Ulanishlar', permission: 'manageSettings' },
+  errors: { text: 'Xatolar jurnali', permission: 'viewOverview' },
 } as const satisfies Record<string, { text: string; permission: Permission }>;
 type PageId = keyof typeof PAGES;
 
+/** The page is part of the address, so that messages about new requests can link to it. */
+function usePage(allowed: PageId[]): [PageId, (page: PageId) => void] {
+  const read = () => window.location.hash.slice(1);
+  const [hash, setHash] = useState(read);
+  useEffect(() => {
+    const update = () => setHash(read());
+    window.addEventListener('hashchange', update);
+    return () => window.removeEventListener('hashchange', update);
+  }, []);
+  const page = allowed.find((id) => id === hash) ?? 'overview';
+  return [page, (next) => (window.location.hash = next)];
+}
+
+/** Number of new requests, asked again with every change of the page. */
+function NewLeads({ page }: { page: PageId }) {
+  const { data, reload } = useLoad<AdminOverview>('/overview');
+  useEffect(reload, [page, reload]);
+  if (!data?.newLeads) return null;
+  return (
+    <span className="ml-2 rounded-full bg-brand-600 px-2 text-xs text-white tabular-nums">
+      {data.newLeads}
+      <span className="sr-only"> ta yangi</span>
+    </span>
+  );
+}
+
 function Dashboard({ staff, onLogout }: { staff: StaffProfile; onLogout: () => void }) {
-  const [page, setPage] = useState<PageId>('overview');
-  const [draft, setDraft] = useState<Draft | null>(null);
   const allowed = (Object.keys(PAGES) as PageId[]).filter((id) =>
     hasPermission(staff.role, PAGES[id].permission),
   );
+  const [page, setPage] = usePage(allowed);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const write = (text: Draft) => {
+    setDraft(text);
+    setPage('knowledge');
+  };
 
   return (
     <div className="flex min-h-full flex-col lg:flex-row">
       <nav
         aria-label="Bo'limlar"
-        className="flex shrink-0 gap-1 overflow-x-auto border-white/10 bg-surface-1 p-3 max-lg:border-b lg:sticky lg:top-0 lg:h-screen lg:w-56 lg:flex-col lg:border-r"
+        className="flex shrink-0 gap-1 overflow-x-auto [scrollbar-width:thin] border-white/10 bg-surface-1 p-3 max-lg:border-b lg:sticky lg:top-0 lg:h-screen lg:w-56 lg:flex-col lg:border-r"
       >
         <p className="hidden px-3 py-2 font-semibold lg:block">IT LIVE, AI resepshn</p>
         {allowed.map((id) => (
@@ -49,6 +86,7 @@ function Dashboard({ staff, onLogout }: { staff: StaffProfile; onLogout: () => v
             className="min-h-10 rounded-control px-3 text-left text-sm whitespace-nowrap hover:bg-surface-2 aria-[current]:bg-surface-2"
           >
             {PAGES[id].text}
+            {id === 'leads' && <NewLeads page={page} />}
           </button>
         ))}
         <div className="flex items-center gap-2 lg:mt-auto lg:flex-col lg:items-stretch">
@@ -61,20 +99,16 @@ function Dashboard({ staff, onLogout }: { staff: StaffProfile; onLogout: () => v
       <main className="min-w-0 flex-1 p-4 lg:p-6">
         {page === 'overview' && <OverviewPage />}
         {page === 'settings' && <SettingsPage />}
+        {page === 'connections' && <ConnectionsPage />}
+        {page === 'errors' && <ErrorsPage />}
         {page === 'courses' && <CoursesPage staff={staff} />}
         {page === 'knowledge' && (
           <KnowledgePage staff={staff} start={draft} onStarted={() => setDraft(null)} />
         )}
         {page === 'leads' && <LeadsPage staff={staff} />}
         {page === 'conversations' && <ConversationsPage />}
-        {page === 'questions' && (
-          <QuestionsPage
-            onAnswer={(answer) => {
-              setDraft(answer);
-              setPage('knowledge');
-            }}
-          />
-        )}
+        {page === 'questions' && <QuestionsPage onAnswer={write} />}
+        {page === 'readiness' && <ReadinessPage onWrite={write} onCourses={() => setPage('courses')} />}
       </main>
     </div>
   );

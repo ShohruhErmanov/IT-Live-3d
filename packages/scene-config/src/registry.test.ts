@@ -77,6 +77,22 @@ describe('rooms and guided tour', () => {
     }
   });
 
+  it('puts the receptionist beside the view of every tour stop, on the floor and out of the way', () => {
+    for (const stop of GUIDED_TOUR) {
+      const room = ROOM_REGISTRY.find((r) => r.id === stop.roomId)!;
+      const scene = SCENE_REGISTRY.find((s) => s.id === room.sceneId)!;
+      const { position, yawDeg } = scene.entryPoints.find((e) => e.id === room.entryPointId)!;
+      const [dx, dz] = [stop.guideAt[0] - position[0], stop.guideAt[2] - position[2]];
+      const distance = Math.hypot(dx, dz);
+      const yaw = (yawDeg * Math.PI) / 180;
+      const angle = Math.acos((-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / distance) * (180 / Math.PI);
+      expect(Math.abs(stop.guideAt[1] - position[1]), stop.id).toBeLessThan(0.05);
+      expect(distance, stop.id).toBeGreaterThan(1.1);
+      expect(distance, stop.id).toBeLessThan(2.8);
+      expect(angle, stop.id).toBeLessThan(40);
+    }
+  });
+
   it('detects tour stops and objects without a real place', () => {
     const [stop] = GUIDED_TOUR;
     const invented = [{ ...stop!, id: 'project-gallery', roomId: 'project-gallery' }];

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chunkText } from './chunk';
+import { findGaps } from './readiness';
 import { fuse, rankByText } from './ranking';
 
 describe('chunks', () => {
@@ -23,6 +24,25 @@ describe('chunks', () => {
         .map((c) => c.content)
         .join(''),
     ).toHaveLength(3000);
+  });
+});
+
+describe('missing information', () => {
+  const document = (status: 'DRAFT' | 'APPROVED' | 'RETIRED', validUntil: string | null = null) => ({
+    topic: 'academy.about',
+    locale: 'uz' as const,
+    status,
+    validUntil,
+  });
+  const about = (documents: ReturnType<typeof document>[]) =>
+    findGaps(documents, [], ['uz', 'ru'], new Date('2026-12-25')).topics[0]!.locales.map((l) => l.state);
+
+  it('counts only approved texts that are still valid', () => {
+    expect(about([])).toEqual(['missing', 'missing']);
+    expect(about([document('DRAFT')])).toEqual(['waiting', 'missing']);
+    expect(about([document('RETIRED')])).toEqual(['missing', 'missing']);
+    expect(about([document('APPROVED', '2026-01-01T00:00:00Z')])).toEqual(['expired', 'missing']);
+    expect(about([document('RETIRED'), document('APPROVED')])).toEqual(['approved', 'missing']);
   });
 });
 

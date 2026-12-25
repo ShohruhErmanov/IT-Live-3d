@@ -1,6 +1,6 @@
 import { ProviderError } from '../ai.types';
 
-/** `fetch` for providers without an SDK: time limit, and HTTP errors as ProviderError. */
+/** `fetch` for providers without an SDK: time limit next to the caller's own signal, HTTP errors as ProviderError. */
 export async function callProvider(
   name: string,
   url: string,
@@ -9,8 +9,11 @@ export async function callProvider(
 ): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    const signals = [AbortSignal.timeout(timeoutMs), ...(init.signal ? [init.signal] : [])];
+    response = await fetch(url, { ...init, signal: AbortSignal.any(signals) });
   } catch (error) {
+    // The visitor left: that is no failure of the provider.
+    if (init.signal?.aborted) throw error;
     const timeout = error instanceof Error && error.name === 'TimeoutError';
     throw new ProviderError(
       timeout ? 'timeout' : 'unavailable',

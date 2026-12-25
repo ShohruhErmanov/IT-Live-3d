@@ -19,6 +19,8 @@ describe('check of model answers', () => {
     ['Kurs oxirida sertifikat beramiz.', 'certificate'],
     ['Ishga joylashishni kafolatlaymiz.', 'guarantee'],
     ['Sinov darsi bepul.', 'free lesson'],
+    ['Kursdan keyin yaxshi daromad qilasiz.', 'income'],
+    ['Bitirgach osongina ish topasiz.', 'finding a job'],
   ])('stops "%s" (%s)', (answer) => {
     expect(check(answer)).not.toBeNull();
   });

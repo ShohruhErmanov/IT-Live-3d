@@ -7,6 +7,7 @@ import type {
   ReceptionistSettings,
 } from '@itla/shared-types';
 import { AI_ADAPTERS, type AiAdapters } from '../ai/ai.types';
+import { providerChoice } from '../ai/create-adapters';
 import { UsageService } from '../ai/usage.service';
 import { ENV, type ApiEnv } from '../config/env';
 import { Database } from '../database/database.service';
@@ -57,6 +58,7 @@ export class SettingsService {
     const { llm, embedding, speechToText, textToSpeech } = this.ai;
     const status = (kind: ProviderStatus['kind'], adapter: { id: string } | null): ProviderStatus => ({
       kind,
+      ...providerChoice(this.env, kind),
       id: adapter?.id ?? null,
       configured: adapter !== null,
     });

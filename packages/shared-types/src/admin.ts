@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EntityIdSchema } from './ids.js';
-import { LocaleSchema, LocalizedTextSchema } from './locale.js';
+import { LocaleSchema, LocalizedTextSchema, type Locale } from './locale.js';
 
 /** Staff API of the receptionist (docs/PHASE_04_API_CONTRACTS.md §3). */
 
@@ -51,11 +51,46 @@ export const ReceptionistSettingsSchema = z.strictObject({
 });
 export type ReceptionistSettings = z.infer<typeof ReceptionistSettingsSchema>;
 
+export const PROVIDER_KINDS = ['llm', 'embedding', 'speech-to-text', 'text-to-speech'] as const;
+
 /** Which adapters the server runs. Names only: a key is never part of any response. */
 export interface ProviderStatus {
-  kind: 'llm' | 'embedding' | 'speech-to-text' | 'text-to-speech';
+  kind: (typeof PROVIDER_KINDS)[number];
+  /** Provider named in the environment, or null for "none". */
+  selected: string | null;
+  /** Environment variables the chosen provider still needs. While there are any, it is switched off. */
+  missing: string[];
+  /** Adapter and model that really run. */
   id: string | null;
   configured: boolean;
+}
+
+/** Result of one small real call. It costs what such a call costs. */
+export type ProviderCheck = { ok: true; ms: number } | { ok: false; reason: string };
+export const ProviderKindSchema = z.enum(PROVIDER_KINDS);
+
+/** Messages to the staff about new requests. */
+export interface NotificationStatus {
+  configured: boolean;
+  /** Environment variables that are still needed. */
+  missing: string[];
+  pending: number;
+  /** Given up after several attempts, or refused because of wrong settings. */
+  failed: number;
+  /** When the messenger last confirmed a message. */
+  lastDeliveredAt: string | null;
+}
+
+/** `ok` only if the messenger has confirmed the test message. */
+export type NotificationCheck = { ok: true } | { ok: false; reason: string };
+
+export interface AdminError {
+  id: string;
+  at: string;
+  source: 'provider' | 'notification' | 'server';
+  /** Provider, state of the message, or the request id under which the server log has the details. */
+  subject: string;
+  reason: string;
 }
 
 // ---- Courses ---------------------------------------------------------------------------------------------------------
@@ -143,6 +178,39 @@ export type AdminKnowledgeDocument = KnowledgeInput & {
   updatedAt: string;
 };
 
+/** What visitors ask first. The receptionist can only answer it once staff have written and approved it. */
+export const CORE_TOPICS = [
+  'academy.about',
+  'contacts.address',
+  'contacts.phone',
+  'contacts.hours',
+  'lessons.format',
+  'policy.trial-lesson',
+  'policy.payment',
+  'policy.certificate',
+] as const;
+export const COURSE_GAPS = [
+  'age',
+  'duration',
+  'price',
+  'schedule',
+  'trialLesson',
+  'evaluation',
+  'certificate',
+] as const;
+
+/** What the receptionist cannot answer yet, because nobody has entered or approved it. */
+export interface AdminReadiness {
+  topics: {
+    topic: (typeof CORE_TOPICS)[number];
+    /** Only the languages that are switched on. */
+    locales: { locale: Locale; state: 'approved' | 'waiting' | 'expired' | 'missing' }[];
+  }[];
+  publishedCourses: number;
+  /** Published courses with facts missing from their card. */
+  courses: { id: string; title: string; missing: (typeof COURSE_GAPS)[number][] }[];
+}
+
 // ---- Leads, conversations, questions ---------------------------------------------------------------------------------
 
 export const LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'CONVERTED', 'LOST'] as const;
@@ -207,12 +275,14 @@ export interface UsageDay {
 
 export interface AdminOverview {
   mode: 'ai' | 'guided';
-  providers: ProviderStatus[];
+  /** `lastCall`: how the last real call ended; null = never used, so nobody knows yet whether it works. */
+  providers: (ProviderStatus & { lastCall: { at: string; outcome: string } | null })[];
+  notifications: NotificationStatus;
   courses: { published: number; total: number };
   knowledge: { approved: number; total: number; notIndexed: number };
   newLeads: number;
   openQuestions: number;
   conversationsToday: number;
   aiTurnsToday: number;
-  recentErrors: { at: string; kind: string; provider: string; reason: string }[];
+  errorsToday: number;
 }

@@ -2,10 +2,10 @@
 
 Interactive 3D virtual academy with an AI-powered first-contact salesperson (Uzbek / Russian / English).
 
-> **Status: Phase 04** ([report](docs/PHASE_04_COMPLETION_REPORT.md)): a walkable model of the real academy, reconstructed from photos
+> **Status: Phase 04** ([report](docs/PHASE_04_AI_RECEPTIONIST_FINAL_REPORT.md)): a walkable model of the real academy, reconstructed from photos
 > ([Phase 02](docs/PHASE_02_3D_RECONSTRUCTION_REPORT.md)), a guided tour ([Phase 03](docs/PHASE_03_INTERACTIVE_3D_REPORT.md)), and a virtual
-> receptionist with an admin app. Without provider keys the receptionist answers by fixed rules from approved texts. It has no 3D
-> character yet, and the repository holds **no academy data** (courses, prices, schedules): staff enter it in the admin app.
+> receptionist with an admin app. Without provider keys the receptionist answers by fixed rules from approved texts. She stands in
+> the academy as a 3D figure. The repository holds **no academy data** (courses, prices, schedules): staff enter it in the admin app.
 
 ## Repository
 

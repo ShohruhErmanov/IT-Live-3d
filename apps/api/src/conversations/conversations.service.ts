@@ -20,6 +20,7 @@ import {
   type SendMessageRequest,
   type VisitorNeeds,
 } from '@itla/shared-types';
+import { GUIDED_TOUR } from '@itla/scene-config';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AI_ADAPTERS, ProviderError, type AiAdapters } from '../ai/ai.types';
@@ -74,15 +75,10 @@ export class ConversationsService {
       actions: [],
       suggestions: [suggest.about, suggest.child, suggest.trial, suggest.tour],
       needs: {},
+      gesture: 'greeting',
     };
     // The greeting is a fixed text, but the visitor should see from the start which mode answers.
-    const greeting = composeTurn(
-      conversation.id,
-      draft,
-      locale,
-      await this.settings.mode(settings),
-      'greeting',
-    );
+    const greeting = composeTurn(conversation.id, draft, locale, await this.settings.mode(settings));
     await this.saveAnswer(greeting, draft, null, 0);
     return { conversationId: conversation.id, greeting };
   }
@@ -103,6 +99,34 @@ export class ConversationsService {
     if (!conversation) throw new NotFoundException('Conversation not found');
     if (conversation.status === 'CLOSED') throw new ConflictException('The conversation is closed');
     return conversation;
+  }
+
+  /**
+   * What the receptionist says at a stop of the tour: a reviewed text, never a generated one. It becomes part of the
+   * conversation, so it can be read aloud and the visitor can ask about it.
+   */
+  async explainTourStop(id: string, visitorId: string, stopId: string): Promise<AssistantTurn> {
+    const conversation = await this.find(id, visitorId);
+    const stop = GUIDED_TOUR.find((candidate) => candidate.id === stopId);
+    if (!stop) throw new NotFoundException('Unknown tour stop');
+    const settings = await this.settings.get();
+    if (!settings.enabled) throw new ForbiddenException('The receptionist is switched off');
+    if (this.busy.has(id)) throw new ConflictException('The previous message is still being answered');
+    const locale = conversation.locale as Locale;
+    const { needs, asked } = ContextSchema.catch({ needs: {} }).parse(conversation.context ?? {});
+    const draft: Draft = {
+      answer: stop.text[locale],
+      grounding: 'conversational',
+      sources: [],
+      actions: [],
+      suggestions: [],
+      needs,
+      ...(asked && { asked }),
+      gesture: 'pointing',
+    };
+    const turn = composeTurn(id, draft, locale, await this.settings.mode(settings));
+    await this.saveAnswer(turn, draft, null, 0);
+    return turn;
   }
 
   async answer(
@@ -246,7 +270,6 @@ export function composeTurn(
   draft: Draft,
   locale: Locale,
   mode: AssistantMode,
-  gesture?: CharacterAnimationId,
 ): AssistantTurn {
   const moves = draft.actions.some((a) => a.type === 'NAVIGATE_TO_ROOM' || a.type === 'START_TOUR');
   return AssistantTurnSchema.parse({
@@ -257,7 +280,10 @@ export function composeTurn(
     sources: draft.sources,
     actions: [
       { type: 'SPEAK', text: draft.answer, locale },
-      { type: 'PLAY_ANIMATION', animation: gesture ?? (moves ? 'pointing' : GESTURE[draft.grounding]) },
+      {
+        type: 'PLAY_ANIMATION',
+        animation: draft.gesture ?? (moves ? 'pointing' : GESTURE[draft.grounding]),
+      },
       ...draft.actions,
     ],
     suggestions: [...new Set(draft.suggestions)].slice(0, 4),

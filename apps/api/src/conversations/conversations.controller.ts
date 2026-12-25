@@ -1,14 +1,18 @@
 import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Patch, Post, Req, Res } from '@nestjs/common';
 import {
+  ExplainTourStopRequestSchema,
   SendMessageRequestSchema,
   StartConversationRequestSchema,
   UpdateConversationRequestSchema,
+  type AssistantTurn,
   type ConversationEvent,
   type ConversationStarted,
+  type ExplainTourStopRequest,
   type Locale,
   type SendMessageRequest,
 } from '@itla/shared-types';
 import type { Request, Response } from 'express';
+import { ErrorLogService } from '../admin/error-log.service';
 import { toErrorBody } from '../common/all-exceptions.filter';
 import { RateLimiter } from '../common/rate-limiter';
 import { ZodPipe } from '../common/zod.pipe';
@@ -21,6 +25,7 @@ export class ConversationsController {
     private readonly conversations: ConversationsService,
     private readonly visitors: VisitorsService,
     private readonly limiter: RateLimiter,
+    private readonly errors: ErrorLogService,
   ) {}
 
   @Post()
@@ -43,6 +48,19 @@ export class ConversationsController {
     @Req() request: Request,
   ): Promise<void> {
     await this.conversations.setLocale(id, await this.visitors.identify(request), body.locale);
+  }
+
+  @Post(':id/tour-stops')
+  @HttpCode(200)
+  async tourStop(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(ExplainTourStopRequestSchema)) { stopId }: ExplainTourStopRequest,
+    @Req() request: Request,
+  ): Promise<{ data: AssistantTurn }> {
+    this.limiter.take('messageIp', request.ip ?? '');
+    const visitorId = await this.visitors.identify(request);
+    this.limiter.take('message', visitorId);
+    return { data: await this.conversations.explainTourStop(id, visitorId, stopId) };
   }
 
   /**
@@ -86,7 +104,7 @@ export class ConversationsController {
       if (left.signal.aborted) return;
       // Before the first event an error is still a normal HTTP response.
       if (!response.headersSent) throw error;
-      send({ type: 'error', error: toErrorBody(error).body.error });
+      send({ type: 'error', error: toErrorBody(error, this.errors).body.error });
     }
     response.end();
   }

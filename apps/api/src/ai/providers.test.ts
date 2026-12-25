@@ -2,9 +2,11 @@ import Anthropic from '@anthropic-ai/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MODEL_ANSWER_JSON_SCHEMA } from '../conversations/ai-prompt';
 import { loadEnv } from '../config/env';
-import { createAdapters } from './create-adapters';
+import { createAdapters, providerChoice } from './create-adapters';
 import { AnthropicLlm } from './providers/anthropic';
 import { AzureSpeechToText, AzureTextToSpeech } from './providers/azure-speech';
+import { ElevenLabsSpeechToText, ElevenLabsTextToSpeech } from './providers/elevenlabs';
+import { OpenAiLlm } from './providers/openai';
 import { VoyageEmbedding } from './providers/voyage';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -91,6 +93,98 @@ function stubFetch(status: number, body: string | Uint8Array<ArrayBuffer>, type 
   return fetch;
 }
 
+const completion = (finish_reason: string, message: object) =>
+  JSON.stringify({
+    choices: [{ finish_reason, message }],
+    usage: { prompt_tokens: 20, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 8 } },
+  });
+
+describe('OpenAI adapter', () => {
+  it('sends a strict schema, keeps nothing at the provider and reads the answer', async () => {
+    const fetch = stubFetch(200, completion('stop', { content: '{"answer":"hi"}' }));
+    const history = [
+      { role: 'visitor' as const, text: 'a' },
+      { role: 'assistant' as const, text: 'b' },
+    ];
+    await expect(new OpenAiLlm('some-model', 'k').generate({ ...request, history })).resolves.toEqual({
+      output: { answer: 'hi' },
+      usage: { inputTokens: 12, outputTokens: 5, cachedTokens: 8 },
+    });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('https://api.openai.com/v1/chat/completions');
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer k');
+    const body = JSON.parse(init.body as string) as { messages: { role: string }[] };
+    expect(body).toMatchObject({
+      model: 'some-model',
+      store: false,
+      response_format: { type: 'json_schema', json_schema: { strict: true } },
+    });
+    expect(body.messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+  });
+
+  it('works with another server of the same interface, without a key', async () => {
+    const fetch = stubFetch(200, completion('stop', { content: '{}' }));
+    await new OpenAiLlm('m', undefined, 'http://localhost:11434/v1/').generate(request);
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('http://localhost:11434/v1/chat/completions');
+    expect(new Headers(init.headers).has('authorization')).toBe(false);
+  });
+
+  it.each([
+    [200, completion('stop', { content: null, refusal: 'no' }), 'refused'],
+    [200, completion('content_filter', { content: '' }), 'refused'],
+    [200, completion('length', { content: '{"a' }), 'invalid-output'],
+    [200, completion('stop', { content: 'no json' }), 'invalid-output'],
+    [200, '{}', 'invalid-output'],
+    [401, '{}', 'auth'],
+    [429, '{}', 'rate-limited'],
+    [500, '{}', 'unavailable'],
+  ])('reports status %i as a provider error', async (status, body, reason) => {
+    stubFetch(status, body);
+    await expect(new OpenAiLlm('m', 'k').generate(request)).rejects.toMatchObject({
+      name: 'ProviderError',
+      reason,
+    });
+  });
+
+  it('does not call it a failure when the visitor leaves', async () => {
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      init.signal!.throwIfAborted();
+      return Promise.reject(new Error('unexpected'));
+    });
+    const signal = AbortSignal.abort();
+    await expect(new OpenAiLlm('m', 'k').generate({ ...request, signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+  });
+});
+
+describe('ElevenLabs adapter', () => {
+  it('recognises in the language of the conversation', async () => {
+    const fetch = stubFetch(200, JSON.stringify({ text: ' Salom. ' }));
+    await expect(new ElevenLabsSpeechToText('k').transcribe(Buffer.alloc(4), 'uz')).resolves.toBe('Salom.');
+    const form = fetch.mock.calls[0]![1].body as FormData;
+    expect(form.get('language_code')).toBe('uz');
+    expect(form.get('model_id')).toBe('scribe_v3');
+    expect(form.get('file')).toBeInstanceOf(Blob);
+  });
+
+  it('speaks with the voice of the language and reports empty audio', async () => {
+    const tts = new ElevenLabsTextToSpeech('k', { uz: 'voiceU', ru: 'voiceR', en: 'voiceE' });
+    const fetch = stubFetch(200, new Uint8Array([1, 2]), 'audio/mpeg');
+    await expect(tts.synthesize('Привет', 'ru')).resolves.toMatchObject({ contentType: 'audio/mpeg' });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toContain('/text-to-speech/voiceR?');
+    expect(JSON.parse(init.body as string)).toEqual({
+      text: 'Привет',
+      model_id: 'eleven_v4_turbo',
+      language_code: 'ru',
+    });
+    stubFetch(200, '');
+    await expect(tts.synthesize('Привет', 'ru')).rejects.toMatchObject({ reason: 'invalid-output' });
+  });
+});
+
 describe('Azure Speech adapter', () => {
   it('recognises in the language of the conversation', async () => {
     const fetch = stubFetch(200, JSON.stringify({ RecognitionStatus: 'Success', DisplayText: 'Salom.' }));
@@ -147,8 +241,44 @@ describe('adapter choice', () => {
     });
   });
 
-  it('refuses a speech provider without its key and a region that is not a region', () => {
-    expect(() => loadEnv({ AI_STT_PROVIDER: 'azure' })).toThrow(/AI_STT_API_KEY/);
+  it('switches an incomplete provider off and names what is missing', () => {
+    const env = loadEnv({
+      AI_LLM_PROVIDER: 'openai',
+      AI_STT_PROVIDER: 'azure',
+      AI_STT_API_KEY: 'secret-value',
+      AI_TTS_PROVIDER: 'elevenlabs',
+    });
+    expect(createAdapters(env)).toMatchObject({ llm: null, speechToText: null, textToSpeech: null });
+    expect(providerChoice(env, 'llm')).toEqual({
+      selected: 'openai',
+      missing: ['AI_LLM_MODEL', 'AI_LLM_API_KEY'],
+    });
+    expect(providerChoice(env, 'speech-to-text').missing).toEqual(['AI_STT_REGION']);
+    expect(providerChoice(env, 'text-to-speech').missing).toContain('AI_TTS_VOICE_UZ');
+    expect(providerChoice(env, 'embedding')).toEqual({ selected: null, missing: [] });
+  });
+
+  it('builds the adapters the environment names', () => {
+    const speech = { API_KEY: 'k', VOICE_UZ: 'a', VOICE_RU: 'b', VOICE_EN: 'c' };
+    const adapters = createAdapters(
+      loadEnv({
+        AI_LLM_PROVIDER: 'openai',
+        AI_LLM_MODEL: 'local',
+        AI_LLM_BASE_URL: 'http://localhost:11434/v1',
+        AI_STT_PROVIDER: 'elevenlabs',
+        AI_STT_API_KEY: 'k',
+        AI_TTS_PROVIDER: 'elevenlabs',
+        ...Object.fromEntries(Object.entries(speech).map(([name, value]) => [`AI_TTS_${name}`, value])),
+      }),
+    );
+    expect(adapters.llm?.id).toBe('openai:local');
+    expect(adapters.speechToText?.id).toBe('elevenlabs:scribe_v3');
+    expect(adapters.textToSpeech?.id).toBe('elevenlabs:eleven_v4_turbo');
+  });
+
+  it('refuses values that could change an address', () => {
+    expect(() => loadEnv({ AI_TTS_VOICE_UZ: '../../voices' })).toThrow(/AI_TTS_VOICE_UZ/);
+    expect(() => loadEnv({ AI_LLM_BASE_URL: 'file:///etc/passwd' })).toThrow(/AI_LLM_BASE_URL/);
     expect(() =>
       loadEnv({ AI_STT_PROVIDER: 'azure', AI_STT_API_KEY: 'k', AI_STT_REGION: 'evil.example/' }),
     ).toThrow(/AI_STT_REGION/);

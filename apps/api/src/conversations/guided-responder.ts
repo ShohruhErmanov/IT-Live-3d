@@ -1,8 +1,8 @@
-import { getRoom } from '@itla/scene-config';
+import { getRoom, ROOM_REGISTRY } from '@itla/scene-config';
 import { ASSISTANT_LIMITS, type AssistantAction, type Locale, type VisitorNeeds } from '@itla/shared-types';
 import { ANSWER_SCORE, type KnowledgeHit } from '../knowledge/knowledge.service';
 import { courseSource, documentSource, type CourseEntry, type Draft, type TurnInput } from './draft';
-import { detectIntent, findInterests, findRoom, readNeeds } from './intents';
+import { detectIntent, findInterests, findRoom, readNeeds, type Intent } from './intents';
 import { answerChoices, formatPrice, PHRASES, SUGGESTIONS } from './phrases';
 import { recommend } from './recommend';
 import { normalize, normalizeQuery, searchTerms } from './text';
@@ -27,7 +27,10 @@ export function respondGuided(input: TurnInput): Draft {
   const text = normalizeQuery(input.text, locale);
   const intent = detectIntent(text);
   const answers = readNeeds(text, input.asked);
-  const needs = { ...input.needs, ...answers };
+  const continues = Boolean(input.asked) && continuesConsultation(input.asked!, answers, intent, input.text);
+  // Asking for the price of another course in between does not change what was said about the student.
+  const needs =
+    continues || intent === 'recommend' ? { ...input.needs, ...answers } : { ...answers, ...input.needs };
 
   const reply = (answer: string, rest: Partial<Draft> = {}): Draft => ({
     answer,
@@ -36,6 +39,8 @@ export function respondGuided(input: TurnInput): Draft {
     actions: [],
     suggestions: [],
     needs,
+    // The question of the consultation stays open while the visitor asks about something else.
+    ...(input.asked && { asked: input.asked }),
     ...rest,
   });
   const unknown = (answer: string = say.unknown): Draft =>
@@ -43,10 +48,7 @@ export function respondGuided(input: TurnInput): Draft {
   const best = input.knowledge.find((hit) => hit.locale === locale && hit.textScore >= ANSWER_SCORE);
   const named = findCourses(text, input.courses);
 
-  // An answer to the question just asked continues the consultation, whatever other rule its words might match.
-  if (input.asked && Object.keys(answers).length > 0 && intent !== 'human' && intent !== 'tour') {
-    return consult(needs, input, reply);
-  }
+  if (continues) return consult(needs, input, reply);
 
   switch (intent) {
     case 'human':
@@ -71,6 +73,11 @@ export function respondGuided(input: TurnInput): Draft {
         suggestions: [suggest.tour, suggest.courses],
       });
     }
+    case 'unknown-room':
+      return reply(say.noSuchRoom(ROOM_REGISTRY.map((r) => r.name[locale]).join('; ')), {
+        actions: [{ type: 'START_TOUR' }],
+        suggestions: [suggest.courses],
+      });
     case 'about': {
       const about = input.knowledge.find((h) => h.topic === 'academy.about' && h.locale === locale) ?? best;
       return about ? quote(about, reply, [suggest.courses, suggest.tour]) : unknown();
@@ -84,6 +91,14 @@ export function respondGuided(input: TurnInput): Draft {
         ...(policy && { grounding: 'grounded' as const, sources: [courseSource(course)] }),
       });
     }
+    case 'certificate': {
+      const [entry] = named;
+      const note = named.length === 1 && entry!.course.certificate;
+      if (note) return reply(note, { grounding: 'grounded', sources: [courseSource(entry!)] });
+      return best ? quote(best, reply, [suggest.courses]) : unknown();
+    }
+    case 'outcome':
+      return best ? quote(best, reply, [suggest.courses]) : unknown(say.noPromise);
     case 'price':
     case 'schedule':
       return priceOrSchedule(intent, named, best, input, reply, unknown);
@@ -93,7 +108,7 @@ export function respondGuided(input: TurnInput): Draft {
     case 'greeting':
       return reply(say.hello, { suggestions: [suggest.about, suggest.child, suggest.courses, suggest.tour] });
     case 'goodbye':
-      return reply(say.goodbye);
+      return reply(say.goodbye, { gesture: 'goodbye' });
   }
 
   if (named.length > 0) return aboutCourses(named, locale, reply);
@@ -109,12 +124,43 @@ export function respondGuided(input: TurnInput): Draft {
   // "Do you have a 1C course?": a word that no course contains is a course we do not know, not a request for the list.
   const generic =
     /^(?:kurs|yo'nalish|o'qit|o'rgat|dars|ro'yxat|mavjud|barcha|hamma|курс|направлен|есть|учи|спис|все|доступн|course|teach|list|offer|available|all|program)/;
-  if (searchTerms(text).some((term) => !generic.test(term))) return unknown(say.courseNotFound);
+  const special = searchTerms(text).filter((term) => !generic.test(term));
+  // With more words than one it may be any question in which a course is mentioned.
+  if (special.length > 0) return unknown(special.length === 1 ? say.courseNotFound : say.unknown);
   return reply(say.courses(titles(input.courses)), {
     grounding: 'grounded',
     sources: input.courses.slice(0, 10).map(courseSource),
     suggestions: [...input.courses.slice(0, 3).map(({ course }) => fit(course.title)), suggest.child],
   });
+}
+
+/** Wishes that are never an answer to a question of the consultation. */
+const OTHER_WISH: readonly (Intent | null)[] = [
+  'human',
+  'identity',
+  'end-tour',
+  'back-to-reception',
+  'tour',
+  'room',
+  'unknown-room',
+  'booking',
+  'certificate',
+  'outcome',
+  'price',
+];
+
+/** Does the message go on with the consultation, or is the visitor asking about something else in between? */
+function continuesConsultation(
+  asked: keyof VisitorNeeds,
+  answers: VisitorNeeds,
+  intent: Intent | null,
+  text: string,
+): boolean {
+  if (Object.keys(answers).length === 0 || OTHER_WISH.includes(intent)) return false;
+  const question = text.trimEnd().endsWith('?');
+  // "Never" contains "when" in Uzbek and Russian: an answer stays one, whatever else its words might mean.
+  if (answers[asked] !== undefined) return !(question && intent === 'courses');
+  return !question && (intent === null || intent === 'recommend');
 }
 
 type Reply = (answer: string, rest?: Partial<Draft>) => Draft;
@@ -132,9 +178,13 @@ function consult(needs: VisitorNeeds, input: TurnInput, reply: Reply): Draft {
       suggestions: answerChoices(next, locale, courses).map(fit),
     });
   }
+  const done: Reply = (answer, rest) => {
+    const { asked: _asked, ...draft } = reply(answer, rest);
+    return draft;
+  };
   const found = recommend(needs, courses);
   if (found.length === 0) {
-    return reply(say.nothingFits, { needs, grounding: 'unknown', actions: [HANDOFF] });
+    return done(say.nothingFits, { needs, grounding: 'unknown', actions: [HANDOFF] });
   }
   const list = found.map(({ course, ageFits, sharedInterests }) => {
     const reasons = [
@@ -144,7 +194,7 @@ function consult(needs: VisitorNeeds, input: TurnInput, reply: Reply): Draft {
     return `• ${course.title}: ${reasons.join(', ')}`;
   });
   const entries = found.map(({ course }) => input.courses.find((c) => c.course.id === course.id)!);
-  return reply(say.recommended(list.join('\n')), {
+  return done(say.recommended(list.join('\n')), {
     needs,
     grounding: 'grounded',
     sources: entries.map(courseSource),

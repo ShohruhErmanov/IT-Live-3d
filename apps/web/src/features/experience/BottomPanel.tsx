@@ -46,17 +46,19 @@ function TourCard({ stop }: { stop: number }) {
   const nextStop = useExperienceStore((s) => s.nextStop);
   const pauseTour = useExperienceStore((s) => s.pauseTour);
   const endTour = useExperienceStore((s) => s.endTour);
+  // Next to the conversation, which says the same text, only a wide screen has room for both and the picture.
+  const chatOpen = useReceptionistStore((s) => s.open);
   const { roomId, text } = GUIDED_TOUR[stop]!;
   const last = stop === GUIDED_TOUR.length - 1;
 
   return (
-    <section role="status" className={CARD}>
+    <section role="status" className={`${CARD} ${chatOpen ? 'max-xl:p-3' : ''}`}>
       <p className="text-sm text-on-surface-muted">
         {t(locale, 'tourStop')} {stop + 1} / {GUIDED_TOUR.length}
       </p>
       <h2 className="text-lg font-semibold">{getRoom(roomId).name[locale]}</h2>
-      <p className="mt-1 text-on-surface-muted">{text[locale]}</p>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <p className={`mt-1 text-on-surface-muted ${chatOpen ? 'max-xl:hidden' : ''}`}>{text[locale]}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={PRIMARY} onClick={nextStop}>
           {t(locale, last ? 'tourFinish' : 'tourNext')} <Key>E</Key>
         </button>
@@ -115,7 +117,9 @@ export function BottomPanel() {
   const chatOpen = useReceptionistStore((s) => s.open);
 
   const open = findObject(sceneId, openObjectId);
-  const nearby = findObject(sceneId, nearbyObjectId);
+  const inFront = findObject(sceneId, nearbyObjectId);
+  // Nobody has to be invited to a conversation that is already going on.
+  const nearby = chatOpen && inFront?.interaction?.type === 'receptionist' ? null : inFront;
 
   let content;
   if (travelling) content = travelStyle === 'walk' && <TravelBar />;
@@ -151,7 +155,7 @@ export function BottomPanel() {
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-4 bottom-6 flex flex-col items-center gap-3 max-lg:bottom-20 pointer-coarse:bottom-44 ${chatOpen ? 'sm:right-[27rem]' : ''}`}
+      className={`pointer-events-none absolute inset-x-4 bottom-6 flex flex-col items-center gap-3 ${chatOpen ? 'sm:right-[27rem]' : 'max-lg:bottom-20'} pointer-coarse:bottom-44`}
     >
       {content}
     </div>

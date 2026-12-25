@@ -194,12 +194,12 @@ describe('academy model', () => {
     ),
   )('object "%s" can be seen and reached', (_, scene, object, interaction) => {
     const [x, , z] = object.position;
-    const places = scene.walkAreas.flatMap(samples).filter((p) => {
+    const reachable = scene.walkAreas.flatMap(samples).some((p) => {
       const eye = { x: p.x, y: p.y + scene.camera.eyeHeightM, z: p.z };
       const away = Math.hypot(eye.x - x, eye.y - object.position[1], eye.z - z);
       return away <= interaction.reachM && !isBlocked(eye, object.position);
     });
-    expect(places.length).toBeGreaterThan(0);
+    expect(reachable).toBe(true);
   });
 
   it('objects can be looked at from the place that belongs to them', () => {

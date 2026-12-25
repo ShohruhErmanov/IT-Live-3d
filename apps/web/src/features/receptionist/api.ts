@@ -1,5 +1,6 @@
 import {
   ApiErrorResponseSchema,
+  AssistantTurnSchema,
   ConsultationReceivedSchema,
   ConversationEventSchema,
   ConversationStartedSchema,
@@ -92,6 +93,10 @@ export async function sendMessage(id: string, message: SendMessageRequest): Prom
     if (error instanceof ApiError) throw error;
   }
   throw new ApiError('NETWORK');
+}
+
+export async function explainTourStop(id: string, stopId: string): Promise<AssistantTurn> {
+  return read(await call(`/conversations/${id}/tour-stops`, json('POST', { stopId })), AssistantTurnSchema);
 }
 
 /** Server-sent events of a POST; `EventSource` can only do GET. */

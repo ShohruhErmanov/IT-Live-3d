@@ -9,6 +9,7 @@ import { AcademyLighting } from '../../three/academy/AcademyLighting';
 import { AcademyModel } from '../../three/academy/AcademyModel';
 import { requestModules, retryFailedModules, useAssetStore } from '../../three/assets/asset-store';
 import { VisitorInteraction } from '../../three/interaction/VisitorInteraction';
+import { PanelViewShift } from '../../three/receptionist/PanelViewShift';
 import { ReceptionistFigure } from '../../three/receptionist/ReceptionistFigure';
 import { AdaptiveResolution } from '../../three/performance/AdaptiveResolution';
 import { Receptionist } from '../receptionist/Receptionist';
@@ -83,6 +84,7 @@ function AcademyView({ onDisplayLost }: { onDisplayLost: () => void }) {
         <AcademyLighting kind={scene.kind} />
         <AcademyModel visible={needed} />
         <ReceptionistFigure />
+        <PanelViewShift />
         <VisitorInteraction active={active} />
         <AdaptiveResolution targetFps={mobile ? 28 : 45} minDpr={0.75} />
       </Canvas>
@@ -128,6 +130,10 @@ export default function ExperiencePage() {
   const [displayLost, setDisplayLost] = useState(false);
   const webGL = isWebGLSupported();
   useEffect(() => reset, [reset]);
+  // Screen readers and hyphenation follow the language of the page.
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   return (
     <div className="relative h-full overflow-hidden">

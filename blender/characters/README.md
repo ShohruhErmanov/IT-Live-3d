@@ -1,4 +1,4 @@
 # blender/characters
 
-`salesperson/` (Phase 03): base mesh, rig, shape keys (ARKit-52 subset + visemes), actions named after
-`CHARACTER_ANIMATION_IDS` in `@itla/shared-types`. See docs/BLENDER_CHARACTER_PIPELINE.md. Empty in Phase 01 by design.
+The receptionist has no `.blend` source here: `blender/scripts/build_receptionist.py` builds her from MakeHuman assets (CC0) and writes
+`blender/exports/characters`. See docs/BLENDER_CHARACTER_PIPELINE.md.

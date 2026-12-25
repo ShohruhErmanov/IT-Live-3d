@@ -19,7 +19,10 @@ export const INTENTS = [
   'back-to-reception',
   'tour',
   'room',
+  'unknown-room',
   'booking',
+  'certificate',
+  'outcome',
   'price',
   'schedule',
   'recommend',
@@ -43,12 +46,16 @@ const RULES: Partial<Record<Intent, RegExp>> = {
   tour: /sayohat|aylanib chiq|aylantir|virtual ko'rsat|akademiyani (?:virtual )?ko'rsat|экскурси|виртуальн\p{L}* тур|покаж\p{L}* академи|(?:virtual|guided) tour|\btour\b|show me (?:around|the academy)/u,
   booking:
     /sinov dars|yozil|ro'yxatdan|ro'yxatga|пробн|записат|запиш|запись на|trial|sign (?:me |us )?up|enrol|register/,
+  certificate: /sertifikat|diplom|guvohnoma|сертификат|диплом|certificate|diploma/,
+  // What nobody can promise: work and income after a course.
+  outcome:
+    /ish(?:ga)? (?:top|joylash|bilan ta'min|kafolat)|ishga (?:ol|kir)|daromad|maosh|oylik|pul ishla|трудоустр|найд\p{L}* работ|работ\p{L}* после|зарплат|зарабат|\bjob\b|employ|salary|earn|income/u,
   price:
     /narx|necha pul|qancha turadi|qancha to'la|to'lov|цен[аыуе]|стоим|сколько стоит|оплат|price|cost|fee\b|how much/,
   schedule:
     /jadval|dars vaqti|qachon|qaysi kunlar|soat nech|расписан|когда|по каким дням|во сколько|schedule|when\b|what time/,
   recommend:
-    /farzand|bolam|bolalar|o'g'lim|qizim|qaysi kurs|qaysi yo'nalish|mos (?:kurs|keladi)|maslahat|tavsiya|ребен|сын|доч|детей|подойд|подход|посовет|порекоменд|\bchild|\bson\b|daughter|\bkid|recommend|suggest|which course|right course|consult/,
+    /farzand|bolam|bolalar|o'g'lim|qizim|qaysi (?:kurs|yo'nalish)(?!lar)|mos (?:kurs|keladi)|maslahat|tavsiya|ребен|сын|доч|детей|подойд|подход|посовет|порекоменд|\bchild|\bson\b|daughter|\bkid|recommend|suggest|which course(?!s)|right course|consult/,
   courses:
     /kurs|yo'nalish|o'qitasiz|o'rgatasiz|курс|направлен|чему уч|course|what do you teach|program(?:me)?s\b/,
   greeting:
@@ -75,6 +82,10 @@ const ROOM_NAMES: readonly (readonly [RoomId, RegExp])[] = [
 const ROOM_WISH =
   /ko'rsat|olib bor|bor(?:aylik|amiz)|o't(?:aylik|amiz|ib)|qayer|qani|haqida|покаж|отвед|пойд|где|что за|расскаж|show|take me|go to|where|what is|tell me/;
 
+/** Asks to be shown a room that nobody registered, e.g. "Frontend xonasini ko'rsat". */
+const OTHER_ROOM =
+  /xona\p{L}* (?:\p{L}+ )?(?:ko'rsat|olib bor)|(?:покаж|отвед)\p{L}* .*(?:комнат|кабинет|класс)|(?:show|take) me .*\broom\b/u;
+
 export function findRoom(message: string): RoomId | null {
   const text = normalize(message);
   return ROOM_NAMES.find(([, pattern]) => pattern.test(text))?.[0] ?? null;
@@ -83,9 +94,11 @@ export function findRoom(message: string): RoomId | null {
 export function detectIntent(message: string): Intent | null {
   const text = normalize(message);
   return (
-    INTENTS.find((intent) =>
-      intent === 'room' ? ROOM_WISH.test(text) && findRoom(text) !== null : RULES[intent]!.test(text),
-    ) ?? null
+    INTENTS.find((intent) => {
+      if (intent === 'room') return ROOM_WISH.test(text) && findRoom(text) !== null;
+      if (intent === 'unknown-room') return OTHER_ROOM.test(text);
+      return RULES[intent]!.test(text);
+    }) ?? null
   );
 }
 
@@ -146,7 +159,7 @@ export function readNeeds(message: string, expected?: keyof VisitorNeeds): Visit
   if (interests.length > 0) needs.interests = interests;
 
   if (
-    /tajriba(?:si|m)? yo'q|hech narsa bilma|boshlang'ich|noldan|опыта нет|нет опыта|без опыта|с нуля|начина|no experience|beginner|from scratch|never/.test(
+    /tajriba(?:si|m)? yo'q|hech qachon|никогда|hech narsa bilma|boshlang'ich|noldan|опыта нет|нет опыта|без опыта|с нуля|начина|no experience|beginner|from scratch|never/.test(
       text,
     )
   ) {

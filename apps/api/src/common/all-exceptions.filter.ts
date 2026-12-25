@@ -8,6 +8,7 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import type { ApiErrorCode, ApiErrorResponse } from '@itla/shared-types';
+import type { ErrorLogService } from '../admin/error-log.service';
 import { isDatabaseUnavailable } from './database-errors';
 
 const STATUS_TO_CODE: Record<number, ApiErrorCode> = {
@@ -48,12 +49,16 @@ function detailsOf(exception: unknown): ApiErrorResponse['error']['details'] {
 }
 
 /** The public form of an error. Details of internal errors stay in the server log, next to the request id. */
-export function toErrorBody(exception: unknown): { status: number; body: ApiErrorResponse } {
+export function toErrorBody(
+  exception: unknown,
+  errors: ErrorLogService,
+): { status: number; body: ApiErrorResponse } {
   const status = statusOf(exception);
   const requestId = randomUUID();
   if (status >= 500) {
     logger.error(`[${requestId}] ${exception instanceof Error ? exception.stack : String(exception)}`);
   }
+  if (status === 500) errors.recordInternal(exception, requestId);
   const details = detailsOf(exception);
   const message =
     status === 503
@@ -70,9 +75,11 @@ export function toErrorBody(exception: unknown): { status: number; body: ApiErro
 /** Converts every exception into the uniform error envelope (docs/API_CONTRACT.md §2). */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
+  constructor(private readonly errors: ErrorLogService) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<MinimalResponse>();
-    const { status, body } = toErrorBody(exception);
+    const { status, body } = toErrorBody(exception, this.errors);
     if (!response.headersSent) response.status(status).json(body);
   }
 }

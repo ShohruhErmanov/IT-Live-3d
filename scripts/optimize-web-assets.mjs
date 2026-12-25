@@ -278,7 +278,13 @@ manifest.version = createHash('sha256')
 await writeFile(join(target, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
 // Files are replaced in place, because a running dev server reads them; only what is no longer needed goes away.
-const current = new Set(['manifest.json']);
+// The receptionist comes from scripts/optimize-character.mjs.
+const current = new Set([
+  'manifest.json',
+  'receptionist.json',
+  'desktop/receptionist.glb',
+  'mobile/receptionist.glb',
+]);
 for (const [tier, { modules, textures }] of Object.entries(manifest.tiers)) {
   for (const id of Object.keys(modules)) current.add(`${tier}/${id}.glb`).add(`${tier}/${id}.lightmap.webp`);
   for (const name of Object.keys(textures)) current.add(`${tier}/textures/${name}`);

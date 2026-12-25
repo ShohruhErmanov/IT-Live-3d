@@ -19,7 +19,14 @@ const PROMISES: readonly (readonly [string, RegExp])[] = [
   ['guarantee', /kafolat|гарант|guarant/],
   ['discount', /chegirma|aksiya|скидк|акци[яию]|discount|promo/],
   ['free', /bepul|tekin|бесплатн|free of charge|for free|\bfree\b/],
-  ['employment', /ishga joylash|ish bilan ta'min|трудоустр|employment|job placement|get (?:you )?(?:a )?job/],
+  [
+    'employment',
+    /ishga joylash|ishga kir|ish top|ish bilan ta'min|трудоустр|найд\p{L}* работ|получ\p{L}* работ|employment|job placement|(?:get|find) (?:you )?(?:a )?job/u,
+  ],
+  [
+    'income',
+    /daromad|maosh|oylik ish haqi|pul ishla|заработ|зарплат|доход|\bincome|salary|salaries|\bearn(?:s|ings)?\b/,
+  ],
   [
     'success',
     /muvaffaqiyat darajasi|bitiruvchilarimiz|наши выпускник|успеваемост|success rate|our graduates/,

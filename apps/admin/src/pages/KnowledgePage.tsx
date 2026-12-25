@@ -9,6 +9,7 @@ import {
   type StaffProfile,
 } from '@itla/shared-types';
 import { request } from '../api';
+import { DOCUMENT_TYPES, DocumentError, readDocument } from '../document-text';
 import { useAction, useLoad } from '../hooks';
 import {
   Badge,
@@ -45,6 +46,8 @@ const ACTIONS: {
 
 export type Draft = Partial<KnowledgeInput> & { id?: string };
 type Filter = 'all' | 'faq' | 'review';
+/** The same limit as in KnowledgeInputSchema. */
+const MAX_CONTENT = 20_000;
 
 function KnowledgeEditor({ draft, onDone }: { draft: Draft; onDone: (changed: boolean) => void }) {
   const [form, setForm] = useState({
@@ -122,6 +125,37 @@ function KnowledgeEditor({ draft, onDone }: { draft: Draft; onDone: (changed: bo
         )}
       </Field>
       <Field
+        label="Fayldan o'qish (ixtiyoriy)"
+        hint=".txt, .md yoki .docx. Matn pastdagi maydonga tushadi: tekshirib, keyin saqlang. PDF faylni avval Word yoki matnga aylantiring."
+      >
+        {(id) => (
+          <input
+            id={id}
+            type="file"
+            accept={DOCUMENT_TYPES}
+            className={INPUT}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              readDocument(file).then(
+                (content) => {
+                  if (content.length > MAX_CONTENT) {
+                    setError(
+                      `Matn ${MAX_CONTENT} belgidan uzun. Uni mavzular bo'yicha bir necha hujjatga bo'ling.`,
+                    );
+                    return;
+                  }
+                  setError(null);
+                  setForm((f) => ({ ...f, content, title: f.title || file.name.replace(/\.\w+$/, '') }));
+                },
+                (cause: unknown) =>
+                  setError(cause instanceof DocumentError ? cause.message : "Faylni o'qib bo'lmadi."),
+              );
+            }}
+          />
+        )}
+      </Field>
+      <Field
         label="Matn yoki javob"
         hint="Til modeli ulanmagan holatda bu matn tashrif buyuruvchiga so'zma-so'z ko'rsatiladi."
       >
@@ -130,7 +164,7 @@ function KnowledgeEditor({ draft, onDone }: { draft: Draft; onDone: (changed: bo
             id={id}
             required
             rows={10}
-            maxLength={20000}
+            maxLength={MAX_CONTENT}
             className={INPUT}
             value={form.content}
             onChange={(e) => set({ content: e.target.value })}
@@ -209,13 +243,25 @@ export function KnowledgePage({
       error={error ?? actionError}
       loading={!data}
       action={
-        <button
-          type="button"
-          className={PRIMARY}
-          onClick={() => setDraft({ ...(filter === 'faq' && { topic: 'faq.' }) })}
-        >
-          Hujjat qo'shish
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {canPublish && (
+            <button
+              type="button"
+              className={SECONDARY}
+              disabled={busy}
+              onClick={() => void run(() => request('POST', '/knowledge/index')).then(reload)}
+            >
+              Hammasini qayta indekslash
+            </button>
+          )}
+          <button
+            type="button"
+            className={PRIMARY}
+            onClick={() => setDraft({ ...(filter === 'faq' && { topic: 'faq.' }) })}
+          >
+            {filter === 'faq' ? "Savol-javob qo'shish" : "Hujjat qo'shish"}
+          </button>
+        </div>
       }
     >
       <div role="group" aria-label="Saralash" className="flex gap-2">

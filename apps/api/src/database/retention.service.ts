@@ -5,6 +5,7 @@ import { Database, daysFromNow } from './database.service';
 const DAY_MS = 86_400_000;
 /** Usage records hold no personal data; a year of history is enough to compare costs. */
 const USAGE_DAYS = 400;
+const ERROR_DAYS = 90;
 
 /** Deletes what has passed its retention date: at start and then once a day. */
 @Injectable()
@@ -35,6 +36,9 @@ export class RetentionService implements OnApplicationBootstrap, OnApplicationSh
         this.db.staffSession.deleteMany(expired),
         this.db.providerUsage.deleteMany({
           where: { createdAt: { lt: daysFromNow(-USAGE_DAYS, now.getTime()) } },
+        }),
+        this.db.serverError.deleteMany({
+          where: { createdAt: { lt: daysFromNow(-ERROR_DAYS, now.getTime()) } },
         }),
       ]);
       const deleted = results.reduce((sum, r) => sum + r.count, 0);

@@ -1,5 +1,5 @@
 import type { AssistantAction, RoomId } from '@itla/shared-types';
-import { getRoom } from '@itla/scene-config';
+import { getRoom, RECEPTIONIST_CHARACTER } from '@itla/scene-config';
 import { findObject, useExperienceStore } from '../state/experience-store';
 import { emitExperienceEvent } from './experience-events';
 
@@ -31,7 +31,8 @@ function run(action: AssistantAction): ActionResult {
     case 'NAVIGATE_TO_ROOM':
       return goToRoom(action.roomId);
     case 'RETURN_TO_RECEPTION':
-      return goToRoom('reception');
+      store.focusObject(RECEPTIONIST_CHARACTER.sceneId, RECEPTIONIST_CHARACTER.anchorId);
+      return { handled: true };
     case 'START_TOUR':
       store.startTour();
       return { handled: true };

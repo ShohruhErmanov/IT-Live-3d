@@ -32,7 +32,7 @@ answers can still be traced to their exact source. Approval needs a finished ind
 
 On every save: split at headings, pack paragraphs up to 1,100 characters, store the normalised text, and compute embeddings when a
 provider is configured. The state (`PENDING`, `INDEXED`, `FAILED` with reason, number of chunks) is shown in the admin app, with a
-button to index again. After an embedding provider is switched on, existing documents must be indexed again with this button.
+button to index one document or all of them again. This is needed after an embedding provider is switched on.
 
 ## 4. Search
 
@@ -48,6 +48,10 @@ Every answer stores the document id and version it used.
 ## 5. Open questions
 
 An answer that is `unknown` or `partial` is listed under "Javobsiz savollar". From there staff write the missing document in one step.
+
+The page "Yetishmayotgan ma'lumotlar" lists the texts and course fields that are still missing, by topic and language, before anybody has
+asked. Text files can be loaded into a draft; nothing is published without approval. "Hammasini qayta indekslash" indexes every document
+again, for example after a change of the embedding provider.
 
 ## 6. Not verified
 

@@ -128,6 +128,20 @@ describe('receptionist without a language model', () => {
     expect(actionTypes(result)).toEqual(expect.arrayContaining(['SHOW_COURSE', 'SHOW_BOOKING']));
   });
 
+  it('answers a question in between and then goes on with the consultation', async () => {
+    const { say } = await api.client().talk();
+    const asked = await say("O'g'lim 10 yoshda, o'yinlarga qiziqadi. Qaysi kurs mos?");
+    expect(asked.text).toContain('tajribasi bormi');
+    expect((await say('Scratch kursi narxi qancha?')).text).toContain("narxi e'lon qilinmagan");
+    expect((await say('Frontend kursi narxi qancha?')).text).toContain('frontend');
+    expect((await say('Kurs tugagach sertifikat beriladimi?')).text).toContain('tasdiqlay olmayman');
+    expect((await say('Kurs tugagach ish topib berasizlarmi?')).text).toContain("va'da bera olmayman");
+    const result = await say("Tajribasi yo'q");
+    expect(result.text).toContain('scratch');
+    expect(actionTypes(result)).toContain('SHOW_BOOKING');
+    expect((await say('Avtoturargoh bormi?')).text).toContain('orqa tomonida');
+  });
+
   it('offers the tour and real rooms only', async () => {
     const { say } = await api.client().talk();
     expect(actionTypes(await say("Akademiyani virtual ko'rsating."))).toContain('START_TOUR');
@@ -135,7 +149,27 @@ describe('receptionist without a language model', () => {
       type: 'NAVIGATE_TO_ROOM',
       roomId: 'kitchen',
     });
-    expect(actionTypes(await say("Server xonasini ko'rsating"))).not.toContain('NAVIGATE_TO_ROOM');
+    const missing = await say("Server xonasini ko'rsating");
+    expect(actionTypes(missing)).not.toContain('NAVIGATE_TO_ROOM');
+    expect(missing.text).toContain("bunday nomli xona yo'q");
+    expect(missing.text).toContain('Scratch xonasi (5)');
+  });
+
+  it('explains the stops of the tour with the reviewed text and keeps it in the conversation', async () => {
+    const client = api.client();
+    const { id, say } = await client.talk();
+    const stop = await client.post(`/conversations/${id}/tour-stops`, { stopId: 'scratch-room' });
+    expect(stop.status).toBe(200);
+    expect(stop.body.data.actions[0].text).toContain('5 raqamli Scratch xonasi');
+    expect(stop.body.data.actions[1]).toMatchObject({ type: 'PLAY_ANIMATION', animation: 'pointing' });
+    expect(await api.db.message.count({ where: { conversationId: id, id: stop.body.data.turnId } })).toBe(1);
+    expect((await client.post(`/conversations/${id}/tour-stops`, { stopId: 'server-room' })).status).toBe(
+      404,
+    );
+    expect(
+      (await api.client().post(`/conversations/${id}/tour-stops`, { stopId: 'entrance' })).status,
+    ).toBeGreaterThanOrEqual(401);
+    expect((await say('Rahmat')).text).toBeTruthy();
   });
 
   it('follows the language of the visitor until one is chosen', async () => {
@@ -145,6 +179,28 @@ describe('receptionist without a language model', () => {
     expect((await say('Frontend')).actions[0].locale).toBe('ru');
     expect((await visitor.patch(`/conversations/${id}`, { locale: 'en' })).status).toBe(204);
     expect((await say('Какие курсы у вас есть?')).actions[0].locale).toBe('en');
+  });
+
+  it('admits in every language that it cannot confirm something', async () => {
+    const { say } = await api.client().talk();
+    for (const [question, answer] of [
+      ['Basseyn bormi?', "Bu ma'lumotni hozir tasdiqlay olmayman."],
+      ['А бассейн у вас есть?', 'я не могу подтвердить'],
+      ['Is there a swimming pool?', "can't confirm that"],
+    ] as const) {
+      const turn = await say(question);
+      expect(turn).toMatchObject({ grounding: 'unknown', sources: [] });
+      expect(turn.text).toContain(answer);
+    }
+  });
+
+  it('waves goodbye', async () => {
+    const { say } = await api.client().talk();
+    expect((await say('Xayr')).actions).toContainEqual({
+      type: 'PLAY_ANIMATION',
+      animation: 'goodbye',
+      loop: false,
+    });
   });
 
   it('stores no contact data from the chat', async () => {

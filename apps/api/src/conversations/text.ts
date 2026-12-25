@@ -94,7 +94,7 @@ export function redactContacts(text: string): string {
 const MARKERS: Record<Locale, RegExp> = {
   uz: /(?:^|[^\p{L}])(?:va|bilan|uchun|bormi|bor|qancha|qanday|qaysi|qachon|qayerda|haqida|menga|men|sizda|kerak|yozil\p{L}*|kurs(?:i|lar|lari|iga|ini)|farzand\p{L}*|bolam|o'g'lim|qizim|narxi|salom|assalomu|rahmat|ayting|bering|ko'rsating|mumkinmi|necha|yosh(?:da|li)?|xohlayman|\p{L}+(?:moqchiman|yapman|imiz|ingiz|dagi|ning))(?=$|[^\p{L}'])/gu,
   ru: /[а-я]{2,}/gu,
-  en: /(?:^|[^\p{L}])(?:the|is|are|do|does|what|which|how|when|where|my|your|you|can|have|about|course|courses|hello|hi|please|tell|want|would|price|son|daughter|child|for)(?=$|[^\p{L}'])/gu,
+  en: /(?:^|[^\p{L}])(?:the|is|are|do|does|what|which|how|when|where|my|your|you|can|have|about|course|courses|hello|hi|please|tell|want|would|price|son|daughter|child|for|there|any|an|of|to|in|on|show|take|me|and|will|not|it|this|that|who|why)(?=$|[^\p{L}'])/gu,
 };
 
 /**

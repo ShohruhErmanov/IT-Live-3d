@@ -1,6 +1,6 @@
 # Phase 04: completion report
 
-Date: 24 December 2026.
+Date: 24 December 2026. **Superseded by the [final report](PHASE_04_AI_RECEPTIONIST_FINAL_REPORT.md) of 25 December 2026.**
 
 **In short:** the receptionist works in the 3D academy by text, in three languages, with an admin app behind it. It has **never been run
 with a real language model, a real speech provider or real academy content**, because no keys and no content exist yet. It has no 3D body.

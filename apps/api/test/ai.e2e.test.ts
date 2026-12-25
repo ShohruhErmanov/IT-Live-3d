@@ -64,7 +64,7 @@ describe('receptionist with a language model', () => {
         answer: 'Frontend kursi 24 hafta davom etadi va 13 yoshdan boshlanadi.',
         grounding: 'grounded',
         sources: [key, 'S99'],
-        actions: [{ type: 'show_course', room: null, course: key }],
+        actions: [{ type: 'show_course', room: null, object: null, course: key }],
       });
     };
     const turn = await say('Frontend kursi haqida ayting');
@@ -77,8 +77,13 @@ describe('receptionist with a language model', () => {
     ['an invented price', { answer: "Kurs narxi 700 000 so'm.", grounding: 'conversational' }],
     ['a promise', { answer: 'Kursdan keyin ishga joylashishni kafolatlaymiz.', grounding: 'conversational' }],
     ['facts without a source', { answer: 'Bizda zo‘r ustozlar bor.', grounding: 'grounded' }],
-    ['an unknown room', { actions: [{ type: 'go_to_room', room: 'server-room', course: null }] }],
-    ['an unknown action', { actions: [{ type: 'run_sql', room: null, course: null }] }],
+    [
+      'an unknown room',
+      { actions: [{ type: 'go_to_room', room: 'server-room', object: null, course: null }] },
+    ],
+    ['an unknown action', { actions: [{ type: 'run_sql', room: null, object: null, course: null }] }],
+    ['an unknown object', { actions: [{ type: 'show_object', room: null, object: 'safe', course: null }] }],
+    ['a promise of income', { answer: 'Kursdan keyin yuqori maosh olasiz.', grounding: 'conversational' }],
     ['extra fields', { script: 'alert(1)' }],
   ])('blocks %s and answers by the rules instead', async (_name, change) => {
     const { say } = await api.client().talk();
@@ -91,8 +96,22 @@ describe('receptionist with a language model', () => {
 
   it('drops a course card for something that is not a course', async () => {
     const { say } = await api.client().talk();
-    ai.answer = () => reply({ actions: [{ type: 'show_course', room: null, course: 'S42' }] });
+    ai.answer = () => reply({ actions: [{ type: 'show_course', room: null, object: null, course: 'S42' }] });
     expect(actionTypes(await say('Salom'))).toEqual(['SPEAK', 'PLAY_ANIMATION']);
+  });
+
+  it('points at real objects and says goodbye', async () => {
+    const { say } = await api.client().talk();
+    const action = (type: string, object: string | null = null) => ({
+      type,
+      room: null,
+      object,
+      course: null,
+    });
+    ai.answer = () => reply({ actions: [action('show_object', 'bookshelf'), action('say_goodbye')] });
+    const { actions } = await say('Kitoblar bormi? Xayr');
+    expect(actions).toContainEqual({ type: 'FOCUS_OBJECT', sceneId: 'study-room', objectId: 'bookshelf' });
+    expect(actions).toContainEqual({ type: 'PLAY_ANIMATION', animation: 'goodbye', loop: false });
   });
 
   it('survives a failing provider', async () => {
@@ -101,8 +120,8 @@ describe('receptionist with a language model', () => {
       throw new ProviderError('timeout', 'fake: no answer in time');
     };
     expect(await say('Avtoturargoh bormi?')).toMatchObject({ mode: 'guided', grounding: 'grounded' });
-    const { body } = await owner.get('/admin/overview');
-    expect(body.data.recentErrors[0]).toMatchObject({ provider: 'fake:llm', reason: 'timeout' });
+    const { body } = await owner.get('/admin/errors');
+    expect(body.data[0]).toMatchObject({ subject: 'LLM fake:llm', reason: 'timeout' });
   });
 
   it('keeps rules, sources and visitor text apart', async () => {

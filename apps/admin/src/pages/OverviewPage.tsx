@@ -1,15 +1,8 @@
-import type { AdminOverview, ProviderStatus, UsageDay } from '@itla/shared-types';
+import type { AdminOverview, UsageDay } from '@itla/shared-types';
 import { useLoad } from '../hooks';
-import { Badge, CARD, formatDate, Page, Table } from '../ui';
-
-const KIND: Record<ProviderStatus['kind'], string> = {
-  llm: 'Til modeli',
-  embedding: "Ma'no bo'yicha qidiruv",
-  'speech-to-text': 'Ovozni matnga aylantirish',
-  'text-to-speech': 'Matnni ovozga aylantirish',
-};
-const kindName = (kind: string) =>
-  KIND[kind.toLowerCase().replaceAll('_', '-') as ProviderStatus['kind']] ?? kind;
+import { kindName } from '../labels';
+import { ProvidersTable } from '../ProvidersTable';
+import { Badge, CARD, Page, Table } from '../ui';
 
 function Figure({ label, value, note }: { label: string; value: number; note?: string }) {
   return (
@@ -41,6 +34,7 @@ export function OverviewPage() {
             <Figure label="Javobsiz savollar" value={data.openQuestions} />
             <Figure label="Bugungi suhbatlar" value={data.conversationsToday} />
             <Figure label="Bugun model javoblari" value={data.aiTurnsToday} />
+            <Figure label="Bugungi xatolar" value={data.errorsToday} />
             <Figure
               label="E'lon qilingan kurslar"
               value={data.courses.published}
@@ -53,30 +47,7 @@ export function OverviewPage() {
             />
           </div>
           <h2 className="text-lg font-semibold">Provayderlar</h2>
-          <Table head={['Vazifa', 'Provayder', 'Holat']} empty="">
-            {data.providers.map((p) => (
-              <tr key={p.kind}>
-                <td>{kindName(p.kind)}</td>
-                <td>{p.id ?? "yo'q"}</td>
-                <td>{p.configured ? <Badge tone="good">Ulangan</Badge> : <Badge>Ulanmagan</Badge>}</td>
-              </tr>
-            ))}
-          </Table>
-          <p className="text-sm text-on-surface-muted">
-            Provayder va kalitlar faqat serverning muhit sozlamalarida (.env) almashtiriladi, bu yerda
-            ko'rsatilmaydi.
-          </p>
-          <h2 className="text-lg font-semibold">Oxirgi xatolar</h2>
-          <Table head={['Vaqt', 'Vazifa', 'Provayder', 'Sabab']} empty="Xato qayd etilmagan.">
-            {data.recentErrors.map((e, i) => (
-              <tr key={i}>
-                <td>{formatDate(e.at)}</td>
-                <td>{kindName(e.kind)}</td>
-                <td>{e.provider}</td>
-                <td>{e.reason}</td>
-              </tr>
-            ))}
-          </Table>
+          <ProvidersTable providers={data.providers} />
         </>
       )}
       <h2 className="text-lg font-semibold">Provayderlardan foydalanish, 14 kun</h2>

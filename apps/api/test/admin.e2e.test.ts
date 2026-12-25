@@ -126,6 +126,30 @@ describe('content', () => {
     expect(list.find((d) => d.id === second.id)!.status).toBe('APPROVED');
   });
 
+  it('names what the receptionist cannot answer yet', async () => {
+    const { OWNER, CONTENT_MANAGER, VIEWER } = staff;
+    const created = await OWNER.post('/admin/courses', testCourse('gaps', { minAge: 10, durationWeeks: 8 }));
+    await OWNER.patch(`/admin/courses/${created.body.data.id}/status`, { status: 'PUBLISHED' });
+    const { body } = await CONTENT_MANAGER.get('/admin/readiness');
+    expect(body.data.topics[0].topic).toBe('academy.about');
+    expect(body.data.courses.find((c: { title: string }) => c.title === 'gaps').missing).toEqual([
+      'price',
+      'schedule',
+      'trialLesson',
+      'evaluation',
+      'certificate',
+    ]);
+    expect((await VIEWER.get('/admin/readiness')).status).toBe(403);
+  });
+
+  it('indexes everything again in the background', async () => {
+    const { OWNER, CONTENT_MANAGER } = staff;
+    expect((await CONTENT_MANAGER.post('/admin/knowledge/index')).status).toBe(403);
+    const started = await OWNER.post('/admin/knowledge/index');
+    expect(started.status).toBe(202);
+    expect(started.body.data.documents).toBeGreaterThan(0);
+  });
+
   it('refuses contradictory course data and a used slug', async () => {
     const { OWNER } = staff;
     expect((await OWNER.post('/admin/courses', testCourse('a', { minAge: 12, maxAge: 8 }))).status).toBe(400);
@@ -136,7 +160,15 @@ describe('content', () => {
 
   it('reports providers by name and writes an audit trail', async () => {
     const { body } = await staff.OWNER.get('/admin/overview');
-    expect(body.data.providers).toContainEqual({ kind: 'llm', id: 'fake:llm', configured: true });
+    expect(body.data.providers).toContainEqual({
+      kind: 'llm',
+      selected: null,
+      missing: [],
+      id: 'fake:llm',
+      configured: true,
+      lastCall: null,
+    });
+    expect(body.data.notifications).toMatchObject({ configured: false, missing: expect.any(Array) });
     const actions = (await api.db.auditLog.findMany()).map((a) => a.action);
     expect(actions).toEqual(
       expect.arrayContaining([

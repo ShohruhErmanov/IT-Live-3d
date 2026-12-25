@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   ForbiddenException,
@@ -19,22 +20,29 @@ import {
   KnowledgeInputSchema,
   KnowledgeTransitionSchema,
   LeadUpdateSchema,
+  ProviderKindSchema,
   QuestionUpdateSchema,
   ReceptionistSettingsSchema,
   type CourseInput,
   type KnowledgeInput,
+  type NotificationCheck,
   type PageMeta,
+  type ProviderStatus,
   type ReceptionistSettings,
   type StaffProfile,
 } from '@itla/shared-types';
 import { z } from 'zod';
+import { ProviderCheckService } from '../ai/provider-check.service';
 import { Allow, Staff, StaffGuard } from '../auth/staff.guard';
 import { ZodPipe } from '../common/zod.pipe';
 import { CoursesService } from '../courses/courses.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
+import { findGaps } from '../knowledge/readiness';
 import { LeadsService } from '../leads/leads.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../receptionist/settings.service';
 import { AuditService } from './audit.service';
+import { ErrorLogService } from './error-log.service';
 import { OverviewService } from './overview.service';
 
 const PageSchema = z.object({
@@ -60,6 +68,9 @@ export class AdminController {
     private readonly knowledge: KnowledgeService,
     private readonly leads: LeadsService,
     private readonly audit: AuditService,
+    private readonly errors: ErrorLogService,
+    private readonly checks: ProviderCheckService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @Get('overview')
@@ -72,6 +83,45 @@ export class AdminController {
   @Allow('viewOverview')
   async usage(@Query(new ZodPipe(DaysSchema)) query: { days: number }) {
     return { data: await this.views.usageDays(query.days) };
+  }
+
+  @Get('errors')
+  @Allow('viewOverview')
+  async listErrors() {
+    return { data: await this.errors.list() };
+  }
+
+  // ---- Outside services ------------------------------------------------------------------------------------------------
+
+  /** Makes a real call, which the provider may charge for. */
+  @Post('providers/:kind/check')
+  @HttpCode(200)
+  @Allow('manageSettings')
+  async checkProvider(
+    @Param('kind', new ZodPipe(ProviderKindSchema)) kind: ProviderStatus['kind'],
+    @Staff() staff: StaffProfile,
+  ) {
+    const data = await this.checks.check(kind);
+    await this.audit.record(staff.id, 'provider.check', 'provider', kind, { ok: data.ok });
+    return { data };
+  }
+
+  @Post('notifications/test')
+  @HttpCode(200)
+  @Allow('manageSettings')
+  async testNotification(@Staff() staff: StaffProfile): Promise<{ data: NotificationCheck }> {
+    const reason = await this.notifications.test();
+    await this.audit.record(staff.id, 'notification.test', 'notification', null, { ok: reason === null });
+    return { data: reason === null ? { ok: true } : { ok: false, reason } };
+  }
+
+  @Post('notifications/retry')
+  @HttpCode(200)
+  @Allow('manageSettings')
+  async retryNotifications(@Staff() staff: StaffProfile) {
+    const count = await this.notifications.retryFailed();
+    await this.audit.record(staff.id, 'notification.retry', 'notification', null, { count });
+    return { data: { count } };
   }
 
   // ---- Settings --------------------------------------------------------------------------------------------------------
@@ -184,6 +234,28 @@ export class AdminController {
     const data = await this.knowledge.transition(id, body.action, staff.id);
     await this.audit.record(staff.id, `knowledge.${body.action}`, 'knowledge', id);
     return { data };
+  }
+
+  /** What the receptionist cannot answer yet. */
+  @Get('readiness')
+  @Allow('editContent')
+  async readiness() {
+    const [documents, courses, { locales }] = await Promise.all([
+      this.knowledge.list(),
+      this.courses.listAll(),
+      this.settings.get(),
+    ]);
+    return { data: findGaps(documents, courses, locales) };
+  }
+
+  @Post('knowledge/index')
+  @HttpCode(202)
+  @Allow('publishContent')
+  async reindexAll(@Staff() staff: StaffProfile) {
+    const documents = await this.knowledge.reindexAll();
+    if (documents === null) throw new ConflictException('Indexing is already running');
+    await this.audit.record(staff.id, 'knowledge.reindex-all', 'knowledge', null, { documents });
+    return { data: { documents } };
   }
 
   @Post('knowledge/:id/index')

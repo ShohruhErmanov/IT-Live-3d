@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { StaffRole } from '@itla/shared-types';
 import type { AiAdapters, LlmRequest } from '../src/ai/ai.types';
 import type { Database as DatabaseType } from '../src/database/database.service';
+import type { Notifier } from '../src/notifications/notifier';
 import { createApp, Database, hashPassword, loadEnv } from './dist';
 import { testDatabaseUrl } from './setup-database';
 
@@ -50,10 +51,15 @@ export interface TestApi {
   close(): Promise<void>;
 }
 
-export async function startApi(adapters: AiAdapters): Promise<TestApi> {
-  const env = loadEnv({ DATABASE_URL: testDatabaseUrl(), API_LOG_LEVEL: 'error', NODE_ENV: 'test' });
+export async function startApi(adapters: AiAdapters, notifier: Notifier | null = null): Promise<TestApi> {
+  const env = loadEnv({
+    DATABASE_URL: testDatabaseUrl(),
+    API_LOG_LEVEL: 'error',
+    NODE_ENV: 'test',
+    ADMIN_PUBLIC_URL: 'https://admin.example.test',
+  });
   await emptyDatabase(new Database(env));
-  const app = await createApp(env, adapters);
+  const app = await createApp(env, adapters, notifier);
   await app.listen(0, '127.0.0.1');
   const base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/api/v1`;
   const db = app.get(Database);
@@ -81,7 +87,7 @@ async function emptyDatabase(db: DatabaseType): Promise<void> {
   const [row] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
   if (row?.name !== 'itla_test') throw new Error('Refusing to empty a database that is not itla_test');
   await db.$executeRaw`TRUNCATE users, audit_logs, courses, knowledge_documents, visitors, leads, provider_usage,
-    receptionist_settings, unanswered_questions CASCADE`;
+    receptionist_settings, unanswered_questions, server_errors CASCADE`;
   await db.$disconnect();
 }
 

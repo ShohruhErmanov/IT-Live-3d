@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { DEFAULT_LOCALE } from '@itla/shared-config';
 import type { Locale, SceneId } from '@itla/shared-types';
 import { GUIDED_TOUR, getRoom, getScene, type InteractiveObject } from '@itla/scene-config';
+import { freeAspect } from '../three/receptionist/panel-shift';
+import { includeGuide } from '../three/navigation/guide-view';
 import { emitExperienceEvent } from '../three/experience-events';
 import { isUsableFrom } from '../three/interaction/pick';
 import {
@@ -109,9 +111,12 @@ export const useExperienceStore = create<ExperienceState>()((set, get) => {
     });
   };
   const goToStop = (stop: number) => {
-    const room = getRoom(GUIDED_TOUR[stop]!.roomId);
+    const { roomId, guideAt } = GUIDED_TOUR[stop]!;
+    const room = getRoom(roomId);
+    const aspect = typeof window === 'undefined' ? 1 : freeAspect(window.innerWidth, window.innerHeight);
     set({ tour: { stop, status: 'moving' }, navigationMode: 'guided' });
-    travelTo(destinationOf({ sceneId: room.sceneId, entryPointId: room.entryPointId }));
+    const arrival = destinationOf({ sceneId: room.sceneId, entryPointId: room.entryPointId });
+    travelTo(includeGuide(arrival, guideAt, aspect));
   };
   const open = (id: string) => {
     if (findObject(get().sceneId, id)?.interaction?.type === 'receptionist') {

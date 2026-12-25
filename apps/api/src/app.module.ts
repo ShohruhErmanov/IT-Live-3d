@@ -1,8 +1,10 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { AdminController } from './admin/admin.controller';
 import { AuditService } from './admin/audit.service';
+import { ErrorLogService } from './admin/error-log.service';
 import { OverviewService } from './admin/overview.service';
 import { AI_ADAPTERS, type AiAdapters } from './ai/ai.types';
+import { ProviderCheckService } from './ai/provider-check.service';
 import { UsageService } from './ai/usage.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
@@ -19,6 +21,8 @@ import { HealthController } from './health/health.controller';
 import { KnowledgeService } from './knowledge/knowledge.service';
 import { LeadsController } from './leads/leads.controller';
 import { LeadsService } from './leads/leads.service';
+import { NotificationsService } from './notifications/notifications.service';
+import { NOTIFIER, type Notifier } from './notifications/notifier';
 import { ReceptionistController } from './receptionist/receptionist.controller';
 import { SettingsService } from './receptionist/settings.service';
 import { VisitorsService } from './visitors/visitors.service';
@@ -28,7 +32,7 @@ import { VoiceService } from './voice/voice.service';
 /** One flat module: the API is small, and every service is used by several others (docs/BACKEND_ARCHITECTURE.md). */
 @Module({})
 export class AppModule {
-  static register(env: ApiEnv, adapters: AiAdapters): DynamicModule {
+  static register(env: ApiEnv, adapters: AiAdapters, notifier: Notifier | null): DynamicModule {
     return {
       module: AppModule,
       controllers: [
@@ -44,6 +48,7 @@ export class AppModule {
       providers: [
         { provide: ENV, useValue: env },
         { provide: AI_ADAPTERS, useValue: adapters },
+        { provide: NOTIFIER, useValue: notifier },
         Database,
         RetentionService,
         RateLimiter,
@@ -56,9 +61,12 @@ export class AppModule {
         VisitorsService,
         VoiceService,
         LeadsService,
+        NotificationsService,
         AuthService,
         OverviewService,
         AuditService,
+        ErrorLogService,
+        ProviderCheckService,
       ],
     };
   }

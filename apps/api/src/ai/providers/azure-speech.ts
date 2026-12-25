@@ -9,7 +9,7 @@ import { callProvider } from './http';
  * (docs/PHASE_04_VOICE_AI_SPECIFICATION.md).
  */
 const LANGUAGE: Record<Locale, string> = { uz: 'uz-UZ', ru: 'ru-RU', en: 'en-US' };
-const VOICE: Record<Locale, string> = {
+export const AZURE_VOICES: Record<Locale, string> = {
   uz: 'uz-UZ-MadinaNeural',
   ru: 'ru-RU-SvetlanaNeural',
   en: 'en-US-JennyNeural',
@@ -55,6 +55,7 @@ export class AzureTextToSpeech implements TextToSpeechProvider {
   constructor(
     private readonly region: string,
     private readonly apiKey: string,
+    private readonly voices = AZURE_VOICES,
   ) {}
 
   async synthesize(text: string, locale: Locale) {
@@ -69,7 +70,7 @@ export class AzureTextToSpeech implements TextToSpeechProvider {
           'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
           'User-Agent': 'academy-receptionist',
         },
-        body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${LANGUAGE[locale]}"><voice name="${VOICE[locale]}">${escapeXml(text)}</voice></speak>`,
+        body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${LANGUAGE[locale]}"><voice name="${escapeXml(this.voices[locale])}">${escapeXml(text)}</voice></speak>`,
       },
       15_000,
     );

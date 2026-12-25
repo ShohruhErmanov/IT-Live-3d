@@ -160,6 +160,8 @@ export type Room = z.infer<typeof RoomSchema>;
 export const TourStopSchema = z.object({
   id: SceneObjectIdSchema,
   roomId: SceneObjectIdSchema,
+  /** Where the receptionist stands while she explains the stop, feet on the floor; beside the view, not in front of it. */
+  guideAt: Vec3Schema,
   /** At most three sentences (docs/UX_FLOWS.md §4). */
   text: LocalizedTextSchema,
 });

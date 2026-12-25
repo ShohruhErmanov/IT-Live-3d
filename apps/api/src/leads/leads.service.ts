@@ -17,6 +17,7 @@ import { isUniqueViolation } from '../common/database-errors';
 import { ENV, type ApiEnv } from '../config/env';
 import { Database, daysFromNow } from '../database/database.service';
 import type { Prisma } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CONSENT_VERSION, consentText } from '../receptionist/consent';
 
 const WITH_COURSE = { bookings: { include: { course: { select: { title: true } } }, take: 1 } } as const;
@@ -27,6 +28,7 @@ type LeadRow = Prisma.LeadGetPayload<{ include: typeof WITH_COURSE }>;
 export class LeadsService {
   constructor(
     private readonly db: Database,
+    private readonly notifications: NotificationsService,
     @Inject(ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -67,6 +69,7 @@ export class LeadsService {
           consentAt: new Date(),
           idempotencyKey,
           expiresAt: daysFromNow(this.env.RETENTION_LEAD_DAYS),
+          ...(this.notifications.enabled && { notification: { create: {} } }),
           ...(trial && {
             bookings: {
               create: {
@@ -86,6 +89,8 @@ export class LeadsService {
           metadata: { consent: CONSENT_VERSION },
         },
       });
+      // The visitor does not wait for the messenger.
+      void this.notifications.deliverDue();
       return lead.id;
     } catch (error) {
       const winner = isUniqueViolation(error) ? await this.byKey(idempotencyKey, visitorId) : null;

@@ -1,6 +1,6 @@
 # Phase 04: architecture of the AI receptionist
 
-State of 24 December 2026. What was checked and what was not is in the [completion report](PHASE_04_COMPLETION_REPORT.md).
+State of 25 December 2026. What was checked and what was not is in the [final report](PHASE_04_AI_RECEPTIONIST_FINAL_REPORT.md).
 
 ## 1. Overview
 
@@ -27,17 +27,18 @@ flowchart LR
   ADMIN[Admin app] --> API
 ```
 
-| Part               | Place                                                                            |
-| ------------------ | -------------------------------------------------------------------------------- |
-| Contracts          | `packages/shared-types/src/{assistant-actions,receptionist,admin,api}.ts`        |
-| Rooms, character   | `packages/scene-config/src/{registry,rooms,character}.ts`                        |
-| Conversation       | `apps/api/src/conversations`                                                     |
-| Provider adapters  | `apps/api/src/ai` (interfaces in `ai.types.ts`; Anthropic, Voyage, Azure Speech) |
-| Knowledge, courses | `apps/api/src/{knowledge,courses}`                                               |
-| Voice, requests    | `apps/api/src/{voice,leads}`                                                     |
-| Staff              | `apps/api/src/{auth,admin}`, `apps/admin/src`                                    |
-| Panel              | `apps/web/src/features/receptionist`                                             |
-| Figure, tour       | `apps/web/src/three/{receptionist,experience-actions.ts}`                        |
+| Part               | Place                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| Contracts          | `packages/shared-types/src/{assistant-actions,receptionist,admin,api}.ts`                            |
+| Rooms, character   | `packages/scene-config/src/{registry,rooms,character}.ts`                                            |
+| Conversation       | `apps/api/src/conversations`                                                                         |
+| Provider adapters  | `apps/api/src/ai` (interfaces in `ai.types.ts`; Anthropic, OpenAI, Voyage, Azure Speech, ElevenLabs) |
+| Knowledge, courses | `apps/api/src/{knowledge,courses}`                                                                   |
+| Voice, requests    | `apps/api/src/{voice,leads}`                                                                         |
+| Notifications      | `apps/api/src/notifications`                                                                         |
+| Staff              | `apps/api/src/{auth,admin}`, `apps/admin/src`                                                        |
+| Panel              | `apps/web/src/features/receptionist`                                                                 |
+| Figure, tour       | `apps/web/src/three/{receptionist,experience-actions.ts}`                                            |
 
 ## 2. One message
 
@@ -49,6 +50,8 @@ flowchart LR
 6. The server checks the answer (section 3), translates proposed actions into real ones and drops those without a valid target.
 7. **`guided` mode**, or if step 5 or 6 fails: fixed rules answer with texts from the database.
 8. The turn is checked against `AssistantTurnSchema`, stored and sent. Unknown answers go to the list of open questions.
+
+If a model is configured but step 7 answered, the header of the panel says so. A prepared answer is never shown as an answer of the model.
 
 The model has no tools of its own. It cannot call the API, read the database or run code; it only fills in a form.
 
@@ -83,12 +86,12 @@ Room ids are an enum made from the registry of ten real rooms. The API and the b
 ## 5. States and character
 
 The state machine in `receptionist-machine.ts` is the only source for panel and figure: idle, greeting, listening, processing,
-speaking, guiding, error. It chooses an animation id; `CharacterAnimator` plays it with crossfades, turns the head within limits,
-blinks, and opens the mouth by the loudness of the voice.
+speaking, explaining, guiding, goodbye, error. It chooses an animation id; `CharacterAnimator` plays it with crossfades, turns the head
+within limits, blinks, mixes expressions and moves the mouth with the sound of the voice.
 
-**There is no character model.** `RECEPTIONIST_CHARACTER.files` is `null`, so no figure is drawn; a marker at the reception opens the
-conversation. The animator is tested with a generated skeleton, not with a real figure. How to add one:
-[BLENDER_CHARACTER_PIPELINE](BLENDER_CHARACTER_PIPELINE.md). `walking` is in the contract, but nobody walks beside the visitor.
+The figure ([BLENDER_CHARACTER_PIPELINE](BLENDER_CHARACTER_PIPELINE.md)) stands in the hall in front of the reception wall. During the
+tour she stands at each stop (`guideAt` in `tour.ts`) and explains it; the view is turned far enough that she is in the picture. She does
+not walk beside the visitor. The panel moves the picture aside so that it does not cover her.
 
 ## 6. Settings
 
@@ -101,5 +104,6 @@ Changing a provider needs a restart. That is deliberate: keys never enter the da
 ## 7. Limits of this version
 
 - Rate limits are counted in the memory of one API process.
-- Staff see new requests in the admin app only; there is no message by e-mail or Telegram.
+- A Telegram bot can announce new requests. The message holds the kind of request and a link, no name and no contact. It counts as delivered
+  only when Telegram confirms it; otherwise it is tried again five times within about 15 hours and then listed as an error.
 - The admin app is in Uzbek only.

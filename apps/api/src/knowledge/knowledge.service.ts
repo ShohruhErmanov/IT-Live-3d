@@ -38,6 +38,7 @@ const TRANSITIONS: Record<
 @Injectable()
 export class KnowledgeService {
   private readonly logger = new Logger(KnowledgeService.name);
+  private reindexing = false;
 
   constructor(
     private readonly db: Database,
@@ -274,6 +275,34 @@ export class KnowledgeService {
   async reindex(id: string): Promise<AdminKnowledgeDocument> {
     await this.index(id);
     return this.view(id);
+  }
+
+  /**
+   * Indexes everything that is not withdrawn again, for example after an embedding provider was connected. It runs in the
+   * background; the list shows how far it is. Returns the number of documents, or null if it is already running.
+   */
+  async reindexAll(): Promise<number | null> {
+    if (this.reindexing) return null;
+    this.reindexing = true;
+    let documents: { id: string }[];
+    try {
+      const where = { status: { not: 'RETIRED' as const } };
+      documents = await this.db.knowledgeDocument.findMany({ where, select: { id: true } });
+    } catch (error) {
+      this.reindexing = false;
+      throw error;
+    }
+    void (async () => {
+      try {
+        // One after the other, so that a provider's rate limit is not reached. The old index stays in use until then.
+        for (const { id } of documents) await this.index(id);
+      } catch (error) {
+        this.logger.error(`Indexing all stopped: ${String(error)}`);
+      } finally {
+        this.reindexing = false;
+      }
+    })();
+    return documents.length;
   }
 
   private async get(id: string): Promise<KnowledgeDocument> {

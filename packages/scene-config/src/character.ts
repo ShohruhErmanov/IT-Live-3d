@@ -1,22 +1,18 @@
 import type { CharacterAnimationId } from '@itla/shared-types';
 
 /**
- * Contract between the receptionist's 3D model and the web app (docs/BLENDER_CHARACTER_PIPELINE.md). No model has been
- * made yet: as long as `files` is null the reception shows a marker instead of a figure. To add one, export it to
- * `blender/exports/web/<tier>/receptionist.glb`, run `node scripts/validate-character.mjs <file>` and enter the sizes.
+ * Contract between the receptionist's 3D model and the web app (docs/BLENDER_CHARACTER_PIPELINE.md). The model is made by
+ * `blender/scripts/build_receptionist.py`, `pnpm academy:character` writes the files the browser loads.
  */
 export const RECEPTIONIST_CHARACTER: ReceptionistCharacter = {
   sceneId: 'hall',
   /** Interactive object at whose place the figure stands, feet on the floor. */
   anchorId: 'salesperson-anchor',
-  files: null,
 };
 
 export interface ReceptionistCharacter {
   sceneId: 'hall';
   anchorId: string;
-  /** File sizes in bytes, or null while there is no approved model. */
-  files: { desktop: number; mobile: number } | null;
 }
 
 /** Actions are exported as `ACT_<id>`. */
@@ -49,9 +45,21 @@ export const LOOPING_CLIPS: readonly CharacterAnimationId[] = [
   'walking',
 ];
 
+/** Mouth positions driven by the sound of the voice. A model without them falls back to MOUTH_MORPHS. */
+export const VISEME_MORPHS = {
+  open: 'viseme_aa',
+  wide: 'viseme_I',
+  round: 'viseme_O',
+  hiss: 'viseme_SS',
+} as const;
 /** Morph targets that can open the mouth, best first. A model with none of them speaks with gestures only. */
 export const MOUTH_MORPHS = ['jawOpen', 'viseme_aa'] as const;
 export const BLINK_MORPHS = ['eyeBlinkLeft', 'eyeBlinkRight'] as const;
+/** Expressions, mixed in according to what the receptionist is doing. */
+export const EXPRESSION_MORPHS = {
+  smile: ['mouthSmileLeft', 'mouthSmileRight'],
+  attention: ['browInnerUp'],
+} as const;
 /** Bone that turns towards the visitor. A model without it simply looks ahead. */
 export const HEAD_BONE = 'Head';
 

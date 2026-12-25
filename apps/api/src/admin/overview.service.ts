@@ -5,11 +5,15 @@ import type {
   AdminOverview,
   AdminQuestion,
   KnowledgeSourceRef,
+  ProviderStatus,
   UsageDay,
 } from '@itla/shared-types';
 import { startOfDay, UsageService } from '../ai/usage.service';
 import { Database, daysFromNow } from '../database/database.service';
+import { ProviderKind } from '../generated/prisma/enums';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../receptionist/settings.service';
+import { ErrorLogService } from './error-log.service';
 
 /** Read-only views for staff. */
 @Injectable()
@@ -18,6 +22,8 @@ export class OverviewService {
     private readonly db: Database,
     private readonly settings: SettingsService,
     private readonly usage: UsageService,
+    private readonly notifications: NotificationsService,
+    private readonly errors: ErrorLogService,
   ) {}
 
   async overview(): Promise<AdminOverview> {
@@ -36,6 +42,8 @@ export class OverviewService {
       conversations,
       turns,
       errors,
+      notifications,
+      lastCalls,
     ] = await Promise.all([
       this.settings.mode(settings),
       db.course.count({ where: { status: 'PUBLISHED' } }),
@@ -47,27 +55,31 @@ export class OverviewService {
       db.unansweredQuestion.count({ where: { resolvedAt: null } }),
       db.conversation.count({ where: { startedAt: today } }),
       this.usage.aiTurnsToday(),
+      this.errors.list(),
+      this.notifications.status(),
       db.providerUsage.findMany({
-        where: { outcome: { not: 'ok' } },
+        // "blocked" is about the content of an answer, not about the connection.
+        where: { outcome: { not: 'blocked' } },
         orderBy: { createdAt: 'desc' },
-        take: 10,
+        distinct: ['kind', 'provider'],
       }),
     ]);
+    const lastCall = ({ kind, id }: ProviderStatus) => {
+      const name = kind.replaceAll('-', '_').toUpperCase() as ProviderKind;
+      const call = lastCalls.find((c) => c.kind === name && c.provider === id);
+      return call ? { at: call.createdAt.toISOString(), outcome: call.outcome } : null;
+    };
     return {
       mode,
-      providers: this.settings.providers(),
+      providers: this.settings.providers().map((p) => ({ ...p, lastCall: lastCall(p) })),
+      notifications,
       courses: { published, total: courses },
       knowledge: { approved, total: documents, notIndexed },
       newLeads,
       openQuestions,
       conversationsToday: conversations,
       aiTurnsToday: turns,
-      recentErrors: errors.map((e) => ({
-        at: e.createdAt.toISOString(),
-        kind: e.kind,
-        provider: e.provider,
-        reason: e.outcome,
-      })),
+      errorsToday: errors.filter((e) => new Date(e.at) >= today.gte).length,
     };
   }
 

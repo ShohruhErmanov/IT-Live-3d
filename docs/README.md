@@ -38,7 +38,8 @@ Reconstruction of the real academy: [3D_REFERENCE_AUDIT](3D_REFERENCE_AUDIT.md) 
 
 Phase 04, as built: [audit](PHASE_04_AI_RECEPTIONIST_AUDIT.md) · [architecture](PHASE_04_AI_RECEPTIONIST_ARCHITECTURE.md) ·
 [knowledge base](PHASE_04_KNOWLEDGE_BASE_SPECIFICATION.md) · [voice](PHASE_04_VOICE_AI_SPECIFICATION.md) ·
-[security and privacy](PHASE_04_SECURITY_AND_PRIVACY.md) · [API](PHASE_04_API_CONTRACTS.md) · [report](PHASE_04_COMPLETION_REPORT.md)
+[security and privacy](PHASE_04_SECURITY_AND_PRIVACY.md) · [API](PHASE_04_API_CONTRACTS.md) · [first report](PHASE_04_COMPLETION_REPORT.md) ·
+[audit of the first version](PHASE_04_AI_RECEPTIONIST_IMPLEMENTATION_AUDIT.md) · **[final report](PHASE_04_AI_RECEPTIONIST_FINAL_REPORT.md)**
 
 ## Backend, data, security
 
