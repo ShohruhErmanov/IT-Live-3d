@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { POINTING_ANGLE, STAIR_CLIP, TURNING_CLIP, WALK_CLIP_SPEED, characterClipName } from './character.js';
+import { LEFT_TOUCH_DOWN, POINTING_ANGLE, STAIR_CLIP, WALK_CLIPS, characterClipName } from './character.js';
 import { RISER } from './scene-helpers.js';
 
 /** Measures the exported clips: a shoe that stands on the floor must move back exactly as fast as the figure walks on. */
@@ -75,9 +75,13 @@ function track(clip: string, bones: string[]): Record<string, Vec>[] {
 
 const FPS = 30;
 const SIDES = ['l', 'r'] as const;
-/** Frames in which the ball of the foot is on the floor, with its speed (m/s) in the next one. */
-function standing(clip: string) {
-  const frames = track(clip, ['ball_l', 'ball_r', 'foot_l', 'foot_r']);
+const share = (value: number) => value - Math.floor(value);
+
+/** Frames in which the ball of the foot is on the floor, with its speed (m/s) until the next one. */
+function standing(way: keyof typeof WALK_CLIPS) {
+  const { name, cycle } = WALK_CLIPS[way];
+  // The last key closes the cycle and does not lie on a whole frame.
+  const frames = track(name, ['ball_l', 'ball_r']).slice(0, Math.floor(cycle * FPS));
   return SIDES.flatMap((side) => {
     const ball = frames.map((frame) => frame[`ball_${side}`]!);
     const floor = Math.min(...ball.map((p) => p[1]));
@@ -92,33 +96,41 @@ function standing(clip: string) {
 }
 
 describe('steps of the receptionist', () => {
-  it('has a foot on the floor at every moment', () => {
-    const frames = new Set(standing(characterClipName('walking')).map((s) => s.frame));
-    expect(frames.size).toBeGreaterThan(FPS - 3);
+  it('has no curves between the keys, which compression would destroy', () => {
+    const kinds = gltf.animations.flatMap((a) => a.samplers.map((s) => s.interpolation ?? 'LINEAR'));
+    expect(new Set(kinds)).toEqual(new Set(['LINEAR']));
   });
 
-  it('does not slide while walking', () => {
-    const steps = standing(characterClipName('walking'));
-    for (const { side, frame, x, z } of steps) {
-      expect(Math.abs(z + WALK_CLIP_SPEED), `${side} frame ${frame}`).toBeLessThan(0.07);
-      expect(Math.abs(x), `${side} frame ${frame}`).toBeLessThan(0.07);
-    }
-  });
+  describe.each(['strolling', 'walking'] as const)('%s', (way) => {
+    const { name, speed, cycle } = WALK_CLIPS[way];
 
-  it('stays in place while turning around', () => {
-    for (const { side, frame, x, z } of standing(TURNING_CLIP)) {
-      expect(Math.hypot(x, z), `${side} frame ${frame}`).toBeLessThan(0.07);
-    }
-  });
+    it('does not slide', () => {
+      const steps = standing(way);
+      expect(steps.length).toBeGreaterThan(10);
+      for (const { side, frame, x, z } of steps) {
+        expect(Math.abs(z + speed), `${side} frame ${frame}`).toBeLessThan(0.07);
+        expect(Math.abs(x), `${side} frame ${frame}`).toBeLessThan(0.07);
+      }
+    });
 
-  it('lifts the feet without sinking into the floor', () => {
-    for (const clip of [characterClipName('walking'), TURNING_CLIP]) {
+    it('lands on the heel at the moment the web app expects', () => {
+      const frames = track(name, ['foot_l', 'foot_r', 'ball_l', 'ball_r']);
+      for (const side of SIDES) {
+        const touch = share(LEFT_TOUCH_DOWN + (side === 'l' ? 0 : 0.5));
+        const frame = frames[Math.round(touch * cycle * FPS)]!;
+        const later = frames[Math.round(share(touch + 0.15) * cycle * FPS)]!;
+        // The front of the shoe is still up and comes down while the foot rolls on.
+        expect(frame[`ball_${side}`]![1]).toBeGreaterThan(later[`ball_${side}`]![1] + 0.02);
+      }
+    });
+
+    it('lifts the feet without sinking into the floor', () => {
       for (const bone of ['ball_l', 'ball_r']) {
-        const heights = track(clip, [bone]).map((frame) => frame[bone]![1]);
+        const heights = track(name, [bone]).map((frame) => frame[bone]![1]);
         expect(Math.min(...heights)).toBeGreaterThan(-0.01);
         expect(Math.max(...heights)).toBeGreaterThan(0.03);
       }
-    }
+    });
   });
 
   it.each(['climbing', 'descending'] as const)('keeps the shoes on the treads while %s', (way) => {
@@ -133,10 +145,13 @@ describe('steps of the receptionist', () => {
         return { x, y: y + 2 * rise * t, z: z + 2 * goingM * t };
       });
       const start = Math.round((touchDown + (side === 'l' ? 0 : 0.5)) * FPS) % FPS;
-      // The heel touches first, the front of the shoe a moment later.
-      for (let i = start + 4; i < Math.min(start + 14, at.length - 1); i++) {
+      // The heel touches first, the front of the shoe a moment later. Then the shoe stands still, until it rolls over the toes and its
+      // joint, which is measured here, rises.
+      for (let i = start + 4; i < Math.min(start + 9, at.length - 1); i++) {
         const [a, b] = [at[i]!, at[i + 1]!];
-        expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * FPS, `${side} frame ${i}`).toBeLessThan(0.08);
+        expect(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * FPS, `${side} frame ${i}`).toBeLessThan(
+          i < start + 8 ? 0.01 : 0.12,
+        );
       }
     }
   });

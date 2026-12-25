@@ -9,7 +9,8 @@ export type GuideStatus =
   /** The visitor has fallen behind or stands in the way. */
   | 'waiting-visitor';
 
-export type GuideClip = 'idle' | 'walking' | 'turning' | 'climbing' | 'descending';
+/** Turning on the spot is no clip: her feet follow the body in small steps (FootPlanter). */
+export type GuideClip = 'idle' | 'walking' | 'climbing' | 'descending';
 
 /**
  * Where the receptionist really is. Written once per frame by GuideDriver, read by the figure, the doors and the visitor's
@@ -32,6 +33,10 @@ export const guide = {
   clip: 'idle' as GuideClip,
   /** Share of the step cycle, where the feet have to meet the treads of the stairs. */
   phase: null as number | null,
+  /** Stairs that begin a few steps ahead, and the moment of the step cycle that fits their first tread. */
+  stairsAhead: null as { metres: number; phase: number } | null,
+  /** Direction of her way a few steps ahead: she looks where she goes. */
+  heading: 0,
   /** Metres to her destination; 0 = she is there. */
   remaining: 0,
   /** How much longer the way to her place at the stop is than the visitor's way, see `guideLead`. */

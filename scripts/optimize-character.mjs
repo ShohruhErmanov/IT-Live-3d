@@ -45,7 +45,12 @@ async function build(tier) {
   const limits = TIERS[tier];
   const document = await io.read(join(source, `receptionist_${tier}.glb`));
   document.setLogger(new Logger(Verbosity.WARN));
-  await document.transform(dedup(), weld(), resample({ tolerance: 2e-4 }));
+  for (const animation of document.getRoot().listAnimations()) {
+    // The Meshopt filter treats the tangents of a spline as rotations and makes them one unit long: she would tremble.
+    if (animation.listSamplers().some((sampler) => sampler.getInterpolation() === 'CUBICSPLINE'))
+      throw new Error(`${animation.getName()} is a spline; export linear keys`);
+  }
+  await document.transform(dedup(), weld(), resample({ tolerance: 1e-4 }));
 
   if (limits.face < 1) {
     // Here and not in Blender, because Blender cannot simplify a mesh that has face shapes.

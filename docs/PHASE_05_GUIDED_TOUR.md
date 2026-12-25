@@ -23,8 +23,9 @@ Google (10), OpenAI (11), kitchen (12). Reception, HR, room 8 and OpenAI were no
 
 - **Way:** `findWalkRoute` (`route.ts`) finds the shortest way over the walk areas. There is no way through walls or furniture, because
   those are not part of any walk area. Doors open for both (`swingDoors`).
-- **Guide:** `three/guide/guide-walker.ts` moves her along the way with soft starts and stops. The clip is played by the distance she really
-  covered (`WALK_CLIP_SPEED`, on stairs two treads per cycle), so her feet do not slide.
+- **Guide:** `three/guide/guide-walker.ts` moves her along the way with soft starts and stops, slower in sharp curves and before stairs. The
+  steps follow the distance she really covered, and `foot-planter.ts` holds each standing shoe in its place, so her feet do not slide. How
+  the movements were made: [BLENDER_CHARACTER_PIPELINE](BLENDER_CHARACTER_PIPELINE.md), "Motion".
 - **Visitor:** `three/guide/following.ts`. The guide goes first; the visitor keeps 1.1 m behind her and waits only where she can get
   past. `three/guide/passing.ts` lets each step around the other.
 - **No way:** `reportNoWay` stops the tour and shows a card. The visitor can choose to be taken there directly; nobody decides that

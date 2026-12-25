@@ -119,6 +119,21 @@ function FloorShadow() {
   );
 }
 
+/** On the way she looks where she goes and now and then over her shoulder, whether the visitor is still there. */
+const GLANCE = { first: 2.2, every: 6, seconds: 1.3 } as const;
+
+function lookingAt(walks: boolean, walkedFor: number, toVisitor: number): number {
+  if (walks) {
+    const glances = walkedFor > GLANCE.first && (walkedFor - GLANCE.first) % GLANCE.every < GLANCE.seconds;
+    // Not on the stairs: there she watches the treads.
+    if (glances && guide.clip === 'walking' && Math.abs(toVisitor) < 2.9)
+      return Math.sign(toVisitor) * Math.min(Math.abs(toVisitor), 1.1);
+    return nearestTurn(guide.heading, guide.facing) - guide.facing;
+  }
+  // What she points at is to her left; the gesture itself turns the head the rest of the way.
+  return guide.showing ? 0.2 : toVisitor;
+}
+
 /** The body of the receptionist. Where she is and how she walks is decided by GuideDriver, what she does by the store. */
 export function ReceptionistFigure() {
   const tier = useExperienceStore((s) => s.qualityTier);
@@ -130,6 +145,7 @@ export function ReceptionistFigure() {
   const [wanted, setWanted] = useState(false);
   const [figure, setFigure] = useState<Figure | null>(null);
   const body = useRef<Group>(null);
+  const walkedFor = useRef(0);
   if (near && !wanted) setWanted(true);
 
   useEffect(() => {
@@ -156,19 +172,31 @@ export function ReceptionistFigure() {
     const distance = Math.hypot(visitor.x - x, visitor.z - z);
     const height = Math.abs(visitor.y - 1.6 - y);
     place.visible = guide.present && distance < VISIBLE_M && distance > TOO_CLOSE_M && height < SAME_STOREY_M;
-    if (!place.visible) return;
+    const { animator } = figure;
+    if (!place.visible) return animator.reset();
     place.position.set(x, y, z);
     place.rotation.y = guide.facing;
     const { receptionist } = useReceptionistStore.getState();
     lightFigure(figure, state.scene.environment, getScene(guide.sceneId).kind);
-    const { animator } = figure;
-    if (guide.clip === 'idle' || !animator.step(guide.clip, guide.speed, guide.phase)) {
-      animator.play(animationFor(receptionist), animationAfterGesture(receptionist));
-    }
+    const step = Math.min(dt, 0.05);
+    const { clip, speed, phase } = guide;
+    const walks = animator.step(
+      clip === 'idle'
+        ? null
+        : {
+            metres: speed * step,
+            speed,
+            stairs: clip !== 'walking' && phase !== null ? { clip, phase } : null,
+            ahead: guide.stairsAhead,
+          },
+    );
+    if (!walks) animator.play(animationFor(receptionist), animationAfterGesture(receptionist));
+    walkedFor.current = walks ? walkedFor.current + step : 0;
+    const toVisitor = nearestTurn(Math.atan2(visitor.x - x, visitor.z - z), guide.facing) - guide.facing;
     animator.update(
-      Math.min(dt, 0.05),
+      step,
       speechMouthShape(),
-      nearestTurn(Math.atan2(visitor.x - x, visitor.z - z), guide.facing) - guide.facing,
+      lookingAt(walks, walkedFor.current, toVisitor),
       EXPRESSION[receptionist.status] ?? NEUTRAL,
     );
     state.invalidate();

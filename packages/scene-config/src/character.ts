@@ -10,17 +10,30 @@ export const RECEPTIONIST_CHARACTER: ReceptionistCharacter = {
   anchorId: 'salesperson-anchor',
 };
 
-/** What the clip `walking` covers at its normal speed: metres per second. Slower or faster steps play it slower or faster. */
-export const WALK_CLIP_SPEED = 1.1;
-/** Small steps on the spot. Not in CHARACTER_ANIMATION_IDS, because only the way of the figure decides when it is played. */
-export const TURNING_CLIP = 'ACT_turning';
+/**
+ * Two ways of walking on the level, mixed according to the speed: slow steps are also shorter ones. `speed` is what the clip covers in
+ * metres per second, `cycle` its length in seconds, `stance` the share of the cycle a foot is on the floor. The same numbers are in
+ * blender/scripts/receptionist_motion.py; the test next to this file measures the exported clips.
+ */
+export const WALK_CLIPS = {
+  strolling: { name: 'ACT_strolling', speed: 0.55, cycle: 1.42, stance: 0.66 },
+  walking: { name: 'ACT_walking', speed: 1.15, cycle: 1.08, stance: 0.63 },
+} as const;
+/** Moment of all step clips at which the left heel touches the floor; the right one follows half a cycle later. */
+export const LEFT_TOUCH_DOWN = 0.25;
 /**
  * Two treads of the straight flights in one cycle. The left shoe touches down at `touchDown` (share of the cycle), and its
  * middle is then `reachM` ahead of the figure.
  */
 export const STAIR_CLIP = {
-  climbing: { name: 'ACT_climbing', goingM: 0.28, reachM: 0.153, touchDown: 0.25 },
-  descending: { name: 'ACT_descending', goingM: 0.28, reachM: 0.153, touchDown: 0.25 },
+  climbing: { name: 'ACT_climbing', goingM: 0.28, reachM: 0.153, touchDown: LEFT_TOUCH_DOWN, stance: 0.62 },
+  descending: {
+    name: 'ACT_descending',
+    goingM: 0.28,
+    reachM: 0.153,
+    touchDown: LEFT_TOUCH_DOWN,
+    stance: 0.62,
+  },
 } as const;
 /** The gesture `pointing` shows to her left: radians between the direction she faces and her arm. */
 export const POINTING_ANGLE = Math.PI / 4;
@@ -77,6 +90,10 @@ export const EXPRESSION_MORPHS = {
 } as const;
 /** Bone that turns towards the visitor. A model without it simply looks ahead. */
 export const HEAD_BONE = 'Head';
+/** End of the heel of the shoe, seen from the ankle of the standing figure, in metres. */
+export const HEEL_FROM_ANKLE = { down: 0.066, back: 0.037 } as const;
+/** Bones that take part when she looks to the side, with their share of the turn. */
+export const LOOK_BONES = { spine_03: 0.18, neck_01: 0.32, [HEAD_BONE]: 0.5 } as const;
 
 /** Limits a model must keep; checked by `scripts/validate-character.mjs`. */
 export const CHARACTER_LIMITS = {

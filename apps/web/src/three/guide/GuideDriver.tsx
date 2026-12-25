@@ -168,6 +168,8 @@ export function GuideDriver({ active }: { active: boolean }) {
       status: walker.status,
       clip: walker.clip,
       phase: walker.phase,
+      stairsAhead: walker.stairsAhead,
+      heading: walker.lookAhead,
       remaining: walker.remaining,
       needsDoor: walker.needsDoor,
       comesBy: walker.comesBy,

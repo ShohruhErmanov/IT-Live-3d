@@ -2,9 +2,8 @@ import type { WalkPosition } from '@itla/scene-config';
 
 /** Distance ahead of the visitor that the view turns to; short enough to look into a corner before turning. */
 const LOOK_AHEAD_M = 1.4;
-const ACCELERATION = 2.4;
-/** Slowing down for somebody or something in the way. */
-const BRAKING = 5;
+/** `gain`: setting off and arriving; `brake`: slowing down for somebody or something in the way. Metres per second squared. */
+const VISITOR_PACE = { gain: 2.4, brake: 5 } as const;
 
 export interface RouteStep {
   x: number;
@@ -24,7 +23,10 @@ export class RouteFollower {
   private travelled = 0;
   private speed = 0;
 
-  constructor(private readonly points: readonly WalkPosition[]) {
+  constructor(
+    private readonly points: readonly WalkPosition[],
+    private readonly pace: { gain: number; brake: number } = VISITOR_PACE,
+  ) {
     for (let i = 1; i < points.length; i++) {
       const [a, b] = [points[i - 1]!, points[i]!];
       this.marks.push(this.marks[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
@@ -58,11 +60,12 @@ export class RouteFollower {
   }
 
   advance(topSpeed: number, dt: number): RouteStep {
-    const braking = Math.sqrt(2 * ACCELERATION * Math.max(0, this.length - this.travelled));
+    const { gain, brake } = this.pace;
+    const braking = Math.sqrt(2 * gain * Math.max(0, this.length - this.travelled));
     this.speed =
       this.speed > topSpeed
-        ? Math.max(topSpeed, this.speed - BRAKING * dt)
-        : Math.min(topSpeed, this.speed + ACCELERATION * dt);
+        ? Math.max(topSpeed, this.speed - brake * dt)
+        : Math.min(topSpeed, this.speed + gain * dt);
     this.speed = Math.min(this.speed, Math.max(0.15, braking));
     this.travelled = Math.min(this.length, this.travelled + this.speed * dt);
     const here = this.pointAt(this.travelled);

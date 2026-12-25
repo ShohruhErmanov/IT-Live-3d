@@ -8,14 +8,16 @@ Writes receptionist_desktop.glb and receptionist_mobile.glb. `pnpm academy:chara
 With a preview directory it also renders one picture per clip.
 """
 
-import math
 import sys
 from pathlib import Path
 
 import addon_utils
 import bpy
 import numpy as np
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from receptionist_motion import CLIPS, Body  # noqa: E402
 
 ASSETS, OUT, *REST = [Path(p) for p in sys.argv[sys.argv.index("--") + 1 :]]
 PREVIEW = REST[0] if REST else None
@@ -468,344 +470,12 @@ rig.data.bones["head"].name = "Head"
 
 # ---- Animation -------------------------------------------------------------------------------------------------------
 
-BONES = [b.name for b in rig.data.bones]
-REST = {b.name: b.matrix_local.to_3x3() for b in rig.data.bones}
-HEAD = {b.name: b.head_local.copy() for b in rig.data.bones}
-PARENT = {b.name: b.parent.name if b.parent else None for b in rig.data.bones}
-SIDES = {"l": 1, "r": -1}  # the figure looks towards -Y, so its left hand is on +X
-
-
-def palm_normal(side):
-    a = HEAD[f"index_01_{side}"] - HEAD[f"hand_{side}"]
-    b = HEAD[f"pinky_01_{side}"] - HEAD[f"hand_{side}"]
-    return (a.cross(b) * -SIDES[side]).normalized()
-
-
-PALM = {s: REST[f"hand_{s}"].transposed() @ palm_normal(s) for s in SIDES}
-
-
-def vec(*values):
-    return Vector(values).normalized()
-
-
-#: Directions of upper arm, forearm and hand, direction the palm faces, curl of the fingers. Written for the left arm;
-#: +X points away from the body, -Y to the visitor.
-ARMS = {
-    "rest": (vec(0.17, 0.04, -1), vec(0.1, -0.2, -1), vec(0.02, -0.22, -1), vec(-1, 0.1, 0), 0.42),
-    "clasp": (vec(0.24, -0.02, -1), vec(-0.55, -0.86, -0.12), vec(-0.95, -0.42, -0.12), vec(0, 0.85, 0.5), 0.35),
-    "open": (vec(0.2, -0.3, -1), vec(0.42, -1, 0.12), vec(0.45, -1, 0.05), vec(-0.55, -0.1, 1), 0.2),
-    "open_high": (vec(0.3, -0.42, -0.95), vec(0.3, -1, 0.42), vec(0.35, -1, 0.3), vec(-0.6, -0.25, 1), 0.16),
-    "offer": (vec(0.42, -0.5, -0.8), vec(0.85, -0.75, 0.2), vec(0.95, -0.6, 0.12), vec(-0.1, -0.55, 1), 0.1),
-    "wave": (vec(0.55, -0.4, -0.55), vec(0.12, -0.42, 1), vec(0.05, -0.2, 1), vec(0, -1, 0), 0.08),
-    "chin": (vec(-0.02, -0.42, -0.9), vec(-0.36, -0.42, 1), vec(-0.4, 0.25, 0.9), vec(-0.2, 1, 0.1), 0.6),
-    "support": (vec(0.16, -0.12, -1), vec(-0.86, -0.62, 0.06), vec(-0.95, -0.2, 0.05), vec(0, 0.7, -0.7), 0.3),
-}
-
-
-def ease(t):
-    t = min(max(t, 0), 1)
-    return t * t * (3 - 2 * t)
-
-
-def blend(a, b, t):
-    """Between two arm poses. Directions are interpolated, so hands move on arcs."""
-    if t <= 0:
-        return a
-    if t >= 1:
-        return b
-    return tuple(x.slerp(y, t) if isinstance(x, Vector) else x + (y - x) * t for x, y in zip(a, b))
-
-
-def keyed(keys, time):
-    """Value of a list of (second, arm pose name) with soft transitions."""
-    for (t0, a), (t1, b) in zip(keys, keys[1:]):
-        if time <= t1:
-            return blend(ARMS[a], ARMS[b], ease((time - t0) / (t1 - t0)))
-    return ARMS[keys[-1][1]]
-
-
-def twist_between(matrix, axis, local, wanted):
-    """Angle around `axis` that turns the local vector as far as possible towards `wanted`."""
-    have = matrix @ local
-    have = (have - axis * have.dot(axis)).normalized()
-    want = (wanted - axis * wanted.dot(axis)).normalized()
-    return math.atan2(axis.dot(have.cross(want)), have.dot(want))
-
-
-def solve(turns, arms, legs):
-    """Rotation of every bone. `turns`: degrees around X, Y, Z of the room on top of what the parent does."""
-    posed, basis = {}, {}
-
-    def aim(carried, direction):
-        axis = (carried @ Vector((0, 1, 0))).normalized()
-        return axis.rotation_difference(direction).to_matrix() @ carried
-
-    for name in BONES:
-        parent = PARENT[name]
-        carried = posed[parent] @ (REST[parent].transposed() @ REST[name]) if parent else REST[name].copy()
-        result = carried
-        base, _, side = name.rpartition("_")
-        if side in SIDES and base in ("upperarm", "lowerarm", "hand"):
-            mirror = SIDES[side]
-            directions = [Vector((d.x * mirror, d.y, d.z)) for d in arms[side][:4]]
-            index = ("upperarm", "lowerarm", "hand").index(base)
-            result = aim(carried, directions[index])
-            if base != "upperarm":
-                axis = (result @ Vector((0, 1, 0))).normalized()
-                # The forearm takes part of the turn of the hand, otherwise the sleeve would wring at the wrist.
-                probe = result
-                if base == "lowerarm":
-                    hand_name = f"hand_{side}"
-                    probe = result @ (REST[name].transposed() @ REST[hand_name])
-                angle = twist_between(probe, axis, PALM[side], directions[3])
-                result = Matrix.Rotation(angle * (0.55 if base == "lowerarm" else 1), 3, axis) @ result
-        elif side in SIDES and base in ("thigh", "calf", "foot", "ball"):
-            pitch = legs[side].get(base)
-            if base == "foot" or base == "ball":
-                # The sole stays parallel to the floor unless the clip lifts it.
-                result = Matrix.Rotation(math.radians(pitch or 0), 3, "X") @ REST[name]
-            else:
-                spread = 0.035 if base == "thigh" else -0.005
-                angle = math.radians(pitch or 0)
-                result = aim(carried, vec(spread * SIDES[side], -math.sin(angle), -math.cos(angle)))
-        elif side in SIDES and base.endswith(("_01", "_02", "_03")):
-            curl = arms[side][4]
-            thumb = base.startswith("thumb")
-            spread_curl = 1 + 0.12 * ["index", "middle", "ring", "pinky"].index(base[:-3]) if not thumb else 0.45
-            angle = curl * spread_curl * (55 if not base.endswith("_03") else 40)
-            finger = (carried @ Vector((0, 1, 0))).normalized()
-            palm = posed[f"hand_{side}"] @ PALM[side]
-            axis = finger.cross(palm)
-            if axis.length > 1e-4 and not (thumb and base.endswith("_01")):
-                result = Matrix.Rotation(math.radians(angle), 3, axis.normalized()) @ carried
-        if name in turns:
-            x, y, z = (math.radians(a) for a in turns[name])
-            result = (Matrix.Rotation(z, 3, "Z") @ Matrix.Rotation(y, 3, "Y") @ Matrix.Rotation(x, 3, "X")) @ result
-        posed[name] = result
-        basis[name] = (carried.transposed() @ result).to_quaternion()
-    return posed, basis
-
-
-def feet_offset(posed):
-    """How far the lower foot is from its place on the floor."""
-    lowest = []
-    for side in SIDES:
-        point = HEAD["pelvis"].copy()
-        chain = ["pelvis", f"thigh_{side}", f"calf_{side}", f"foot_{side}", f"ball_{side}"]
-        for a, b in zip(chain, chain[1:]):
-            point += posed[a] @ (REST[a].transposed() @ (HEAD[b] - HEAD[a]))
-            if b[:4] in ("foot", "ball"):
-                lowest.append(point.z - HEAD[b].z)
-    return min(lowest)
-
-
-STAND = {s: {} for s in SIDES}
-
-
-def breath(t, period, amount=1.0):
-    return math.sin(2 * math.pi * t / period) * amount
-
-
-def spine(t, period, lean=0.0, turn=0.0, nod=0.0, tilt=0.0, look=0.0):
-    """Breathing plus a posture. Positive nod: chin down; turn and look: towards the figure's left."""
-    b = breath(t, period)
-    sway = breath(t, period * 2)
-    return {
-        "spine_01": (lean * 0.4, sway * 0.35, turn * 0.3),
-        "spine_02": (lean * 0.3 - b * 0.35, sway * 0.25, turn * 0.35),
-        "spine_03": (lean * 0.3 - b * 0.55, 0, turn * 0.35),
-        "clavicle_l": (0, -b * 0.5, 0),
-        "clavicle_r": (0, b * 0.5, 0),
-        "neck_01": (nod * 0.35 + b * 0.3, tilt * 0.4, look * 0.35),
-        "Head": (nod * 0.65 + b * 0.35, tilt * 0.6 - sway * 0.4, look * 0.65),
-    }
-
-
-def pulse(t, start, end, soft=0.35):
-    return ease((t - start) / soft) * ease((end - t) / soft)
-
-
-# A clip returns (turns, {"l": arm, "r": arm}, legs) for a second. Loops start and end with the same pose.
-
-def idle(t):
-    gaze = 5 * pulse(t, 2.2, 4.4, 0.8) - 4 * pulse(t, 5.4, 7.2, 0.8)
-    turns = spine(t, 4, look=gaze, tilt=1.2 * breath(t, 8))
-    return turns, {s: ARMS["clasp"] for s in SIDES}, STAND
-
-
-def listening(t):
-    nods = 5 * pulse(t, 1.2, 1.9, 0.3) + 4 * pulse(t, 1.95, 2.6, 0.3) + 5 * pulse(t, 4.4, 5.2, 0.35)
-    turns = spine(t, 3, lean=4, nod=2 + nods, tilt=5)
-    return turns, {s: ARMS["clasp"] for s in SIDES}, STAND
-
-
-def thinking(t):
-    turns = spine(t, 4, lean=1, nod=-4 + breath(t, 4, 1), tilt=-6, look=-9 + breath(t, 4, 2))
-    return turns, {"r": ARMS["chin"], "l": ARMS["support"]}, STAND
-
-
-def talking(t):
-    left = keyed([(0, "clasp"), (0.7, "open"), (2.0, "open"), (2.7, "clasp"), (6, "clasp")], t)
-    right = keyed([(0, "clasp"), (0.8, "clasp"), (3.0, "clasp"), (3.7, "open"), (5.0, "open"), (5.7, "clasp"), (6, "clasp")], t)
-    turns = spine(t, 3, lean=1.5, nod=2 * breath(t, 1.5), tilt=2 * breath(t, 3), look=3 * breath(t, 6))
-    return turns, {"l": left, "r": right}, STAND
-
-
-def explaining(t):
-    left = keyed([(0, "open"), (1.2, "open_high"), (2.4, "open"), (3.6, "open"), (4.8, "open_high"), (6, "open")], t)
-    right = keyed([(0, "open"), (0.6, "open"), (1.8, "open"), (3.0, "open_high"), (4.2, "open"), (6, "open")], t)
-    turns = spine(t, 3, lean=2, nod=1.5 * breath(t, 2), turn=2 * breath(t, 6), tilt=1.5 * breath(t, 3))
-    return turns, {"l": left, "r": right}, STAND
-
-
-def waved(t, start, end, arm):
-    """Side to side from the elbow while the hand is up."""
-    swing = math.sin((t - start) * 2 * math.pi * 1.7) * pulse(t, start, end, 0.3) * 0.34
-    upper, fore, hand, palm, curl = arm
-    return upper, vec(fore.x + swing, fore.y, fore.z), vec(hand.x + swing * 1.5, hand.y, hand.z), palm, curl
-
-
-def waving(t):
-    right = waved(t, 0.55, 1.75, keyed([(0, "clasp"), (0.55, "wave"), (1.7, "wave"), (2.4, "clasp")], t))
-    turns = spine(t, 2.4, tilt=4 * pulse(t, 0.1, 2.2), nod=-1)
-    return turns, {"l": ARMS["clasp"], "r": right}, STAND
-
-
-def greeting(t):
-    right = waved(t, 0.6, 1.8, keyed([(0, "clasp"), (0.6, "wave"), (1.75, "wave"), (2.6, "open"), (3.0, "open"), (3.6, "clasp")], t))
-    left = keyed([(0, "clasp"), (1.8, "clasp"), (2.6, "open"), (3.0, "open"), (3.6, "clasp")], t)
-    turns = spine(t, 3.6, lean=3 * pulse(t, 1.9, 3.4), nod=7 * pulse(t, 2.0, 3.2), tilt=4 * pulse(t, 0.1, 1.9))
-    return turns, {"l": left, "r": right}, STAND
-
-
-def goodbye(t):
-    right = waved(t, 1.35, 2.6, keyed([(0, "clasp"), (0.8, "clasp"), (1.35, "wave"), (2.5, "wave"), (3.2, "clasp")], t))
-    bow = pulse(t, 0.05, 1.15, 0.45)
-    turns = spine(t, 3.2, lean=9 * bow, nod=9 * bow, tilt=4 * pulse(t, 1.3, 2.9))
-    return turns, {"l": ARMS["clasp"], "r": right}, STAND
-
-
-def pointing(t):
-    left = keyed([(0, "clasp"), (0.7, "offer"), (2.0, "offer"), (2.7, "clasp")], t)
-    shown = pulse(t, 0.2, 2.5, 0.6)
-    turns = spine(t, 2.7, turn=9 * shown, look=14 * shown * (1 if t < 1.3 else ease((2.3 - t) / 1.0)))
-    return turns, {"l": left, "r": ARMS["clasp"]}, STAND
-
-
-#: One walking cycle: metres covered, part of the cycle a foot stands on the floor, and where it touches down ahead of the hip.
-#: `WALK_CLIP_SPEED` in packages/scene-config/src/character.ts repeats the first number; a test there measures the exported clip.
-STRIDE_M, STANCE, TOUCH_DOWN = 1.10, 0.62, 0.30
-#: Two treads of the staircase per cycle (plan.py: GOING, RISER).
-STAIR_STRIDE_M, STAIR_SLOPE = 0.56, 0.1652 / 0.28
-
-
-def gait(t, stride, lift, slope=0.0):
-    """
-    Legs of a step cycle of one second, solved backwards from the shoes: a shoe on the floor moves back at exactly the speed at
-    which the figure moves on, so it does not slide. Heel first, then flat, then over the ball of the foot.
-    On stairs the shoes keep to the line of the slope, which runs through the middle of every tread.
-    Returns the pelvis turns, the pitch angles of the legs and the height of the pelvis.
-    """
-    phase = 2 * math.pi * t
-    share = stride / STRIDE_M
-    turns = (1.5, 2 * math.sin(phase) * max(share, 0.6), 4 * math.sin(phase) * share)
-    x, y, z = (math.radians(v) for v in turns)
-    pelvis = Matrix.Rotation(z, 3, "Z") @ Matrix.Rotation(y, 3, "Y") @ Matrix.Rotation(x, 3, "X")
-
-    def ankle(u, foot, ball):
-        """Place of the ankle (forward, up) in front of its rest position, and the pitch of the foot, toes down positive."""
-        reach = ball.y - foot.y  # negative: the toes point to -Y
-        on_floor = min(u, STANCE)
-        pitch = -13 * share * (1 - ease(on_floor / 0.09)) + 38 * max(share, 0.35) * ease((on_floor - 0.36) / (STANCE - 0.36))
-        flat = TOUCH_DOWN * share - stride * on_floor
-        pivot = (-reach, 0.0) if pitch > 0 else (-0.045, 0.0)
-        c, k = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
-        forward, up = -pivot[0], foot.z - pivot[1]
-        return flat + pivot[0] + forward * c + up * k, pivot[1] - forward * k + up * c + flat * slope, pitch
-
-    poses, needed = {}, 0.0
-    for side, sign in SIDES.items():
-        thigh, calf, foot, ball = (HEAD[f"{n}_{side}"] for n in ("thigh", "calf", "foot", "ball"))
-        u = (t - 0.25 * sign) % 1.0
-        f, up, pitch = ankle(u, foot, ball)
-        if u > STANCE:  # through the air, leaving and arriving with the speed of the floor
-            v = (u - STANCE) / (1 - STANCE)
-            f0, z0, p0 = ankle(STANCE, foot, ball)
-            f1, z1, p1 = ankle(0, foot, ball)
-            m = -stride * (1 - STANCE)
-            f = (2 * v**3 - 3 * v**2 + 1) * f0 + (v**3 - 2 * v**2 + v) * m + (3 * v**2 - 2 * v**3) * f1 + (v**3 - v**2) * m
-            # Up the stairs a foot has to be above the next tread before it gets there.
-            rising = ease(v * 1.5) if slope > 0 else ease(v * 2 - 0.9) if slope < 0 else ease(v)
-            up = z0 + (z1 - z0) * rising + lift * math.sin(math.pi * v) ** 2
-            pitch = p0 + (p1 - p0) * ease(v * 1.15)
-        hip = HEAD["pelvis"] + pelvis @ (thigh - HEAD["pelvis"])
-        # The stride is measured from the resting place of the ankle, which stands a little behind the hip.
-        forward = f + (hip.y - foot.y)
-        long, short = (calf - thigh).length * 0.9985, (foot - calf).length * 0.9999
-        poses[side] = (forward, up, pitch, hip.z, long, short)
-        limit = (long + short) * 0.9985
-        needed = max(needed, hip.z - up - math.sqrt(max(limit**2 - forward**2, 1e-6)))
-    drop = max(needed, 0.018)
-    legs = {}
-    for side, (forward, up, pitch, hip_z, long, short) in poses.items():
-        down = hip_z - drop - up
-        far = math.hypot(forward, down)
-        cosine = lambda a, b, c: math.acos(min(1, max(-1, (a * a + b * b - c * c) / (2 * a * b))))
-        line = math.degrees(math.atan2(forward, down))
-        thigh_pitch = line + math.degrees(cosine(long, far, short))
-        legs[side] = {"thigh": thigh_pitch, "calf": line - math.degrees(cosine(short, far, long)), "foot": pitch, "ball": min(0, pitch)}
-    return turns, legs, -drop
-
-
-def swinging_arms(phase, amount):
-    arms = {}
-    for side, sign in SIDES.items():
-        upper, fore, hand, palm, curl = ARMS["rest"]
-        back = -math.sin(phase) * sign * amount
-        arms[side] = (
-            vec(upper.x, upper.y - back, upper.z), vec(fore.x, fore.y - back * 1.2 - 0.06, fore.z),
-            vec(hand.x, hand.y - back * 1.2, hand.z), palm, curl,
-        )
-    return arms
-
-
-def walking(t):
-    phase = 2 * math.pi * t
-    pelvis, legs, height = gait(t, STRIDE_M, 0.055)
-    turns = spine(t, 1, lean=1)
-    turns["pelvis"] = pelvis
-    turns["spine_03"] = (0.5, 0, -6 * math.sin(phase))
-    return turns, swinging_arms(phase, 0.28), legs, height
-
-
-def climbing(t, slope=STAIR_SLOPE):
-    phase = 2 * math.pi * t
-    pelvis, legs, height = gait(t, STAIR_STRIDE_M, 0.07, slope)
-    turns = spine(t, 1, lean=5 if slope > 0 else 0)
-    turns["pelvis"] = pelvis
-    return turns, swinging_arms(phase, 0.14), legs, height
-
-
-def descending(t):
-    return climbing(t, -STAIR_SLOPE)
-
-
-def turning(t):
-    """Small steps on the spot, for turning around without a slide of the shoes."""
-    phase = 2 * math.pi * t
-    pelvis, legs, height = gait(t, 0.0, 0.05)
-    turns = spine(t, 1)
-    turns["pelvis"] = pelvis
-    return turns, swinging_arms(phase, 0.05), legs, height
-
-
-CLIPS = {
-    "idle": (idle, 8), "listening": (listening, 6), "thinking": (thinking, 4), "talking": (talking, 6),
-    "explaining": (explaining, 6), "waving": (waving, 2.4), "greeting": (greeting, 3.6), "goodbye": (goodbye, 3.2),
-    "pointing": (pointing, 2.7), "walking": (walking, 1), "turning": (turning, 1),
-    "climbing": (climbing, 1), "descending": (descending, 1),
-}
-STEP = 2  # frames between keys; the exporter and the browser interpolate
+motion = Body(
+    bones=[b.name for b in rig.data.bones],
+    parent={b.name: b.parent.name if b.parent else None for b in rig.data.bones},
+    rest={b.name: b.matrix_local.to_3x3() for b in rig.data.bones},
+    head={b.name: b.head_local.copy() for b in rig.data.bones},
+)
 
 
 def make_action(name, clip, seconds):
@@ -813,10 +483,10 @@ def make_action(name, clip, seconds):
     action.use_fake_user = True
     rig.animation_data_create().action = action
     last = {}
-    frames = range(0, round(seconds * 30) + 1, 1 if clip in (walking, climbing, descending, turning) else STEP)
-    for frame in frames:
-        turns, arms, legs, *height = clip(frame / 30)
-        posed, basis = solve(turns, arms, legs)
+    count = round(seconds * scene.render.fps)
+    for index in range(count + 1):
+        frame = index * seconds * scene.render.fps / count
+        basis, place = clip(motion, index * seconds / count)
         for bone, rotation in basis.items():
             pose = rig.pose.bones[bone]
             pose.rotation_mode = "QUATERNION"
@@ -825,9 +495,15 @@ def make_action(name, clip, seconds):
             last[bone] = rotation.copy()
             pose.rotation_quaternion = rotation
             pose.keyframe_insert("rotation_quaternion", frame=frame)
-        pelvis = rig.pose.bones["pelvis"]
-        pelvis.location = REST["pelvis"].transposed() @ Vector((0, 0, height[0] if height else -feet_offset(posed)))
-        pelvis.keyframe_insert("location", frame=frame)
+        rig.pose.bones["pelvis"].location = place
+        rig.pose.bones["pelvis"].keyframe_insert("location", frame=frame)
+    # Curves with handles would be exported as cubic splines; the compression for the web destroys their tangents (she trembled).
+    for layer in action.layers:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                for curve in bag.fcurves:
+                    for key in curve.keyframe_points:
+                        key.interpolation = "LINEAR"
     return action
 
 
@@ -899,15 +575,15 @@ def render_previews():
         scene.render.filepath = str(PREVIEW / f"{name}.png")
         bpy.ops.render.render(write_still=True)
 
-    moments = {"idle": 1, "listening": 1.6, "thinking": 1, "talking": 1.4, "explaining": 1.2, "waving": 1.1,
-               "greeting": 2.8, "goodbye": 0.6, "pointing": 1.2, "walking": 0.25, "turning": 0.4, "climbing": 0.1, "descending": 0.1}
+    moments = {"idle": 1, "listening": 1.6, "thinking": 1, "talking": 1.6, "explaining": 1.8, "waving": 1.1, "greeting": 2.8,
+               "goodbye": 0.6, "pointing": 1.4, "walking": 0.27, "strolling": 0.36, "climbing": 0.1, "descending": 0.1}
     for name, second in moments.items():
         rig.animation_data.action = actions[name]
         scene.frame_set(round(second * 30))
         shot(f"clip_{name}", (0.9, -3.3, 1.35), (0, 0, 0.86), 58, (330, 620))
     rig.animation_data.action = actions["idle"]
     scene.frame_set(0)
-    z = HEAD["Head"].z + 0.09
+    z = motion.head["Head"].z + 0.09
     shot("face_neutral", (0.22, -0.95, z + 0.02), (0, 0, z), 75, (420, 520))
     for name, values in {
         "face_smile": {"mouthSmileLeft": 0.5, "mouthSmileRight": 0.5}, "face_aa": {"viseme_aa": 1},

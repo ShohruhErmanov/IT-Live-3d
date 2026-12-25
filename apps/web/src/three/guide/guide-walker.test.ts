@@ -198,13 +198,28 @@ describe('manners of the guide', () => {
     expect(walker.remaining).toBeLessThan(0.01);
   });
 
+  it('gets past a visitor who stands beside the door of the HR room without sticking to the door frame', () => {
+    const [hr, next] = [stops[2]!, stops[3]!];
+    const walker = new GuideWalker(hr.guide, hr.sceneId);
+    walker.goTo(next.guide);
+    let stuck = 0;
+    let longest = 0;
+    walk(walker, alone({ visitor: { x: 2.16, y: 5.4, z: 3.93 } }), () => {
+      stuck = walker.speed < 0.05 && walker.status !== 'turning' ? stuck + DT : 0;
+      longest = Math.max(longest, stuck);
+      if (stuck > 0.3) expect(walker.clip).toBe('idle');
+    });
+    expect(walker.remaining).toBeLessThan(0.01);
+    expect(longest).toBeLessThan(1);
+  });
+
   it('turns to the visitor with small steps, not for every small movement', () => {
     const walker = new GuideWalker(stops[1]!.guide, 'hall');
     walker.update(DT, alone({ face: { angle: 0.4, exact: false } }));
     expect(walker.clip).toBe('idle');
     let frames = 0;
     do walker.update(DT, alone({ face: { angle: 2, exact: false } }));
-    while (walker.clip === 'turning' && ++frames < 200);
+    while (walker.status === 'turning' && ++frames < 200);
     expect(frames).toBeGreaterThan(20);
     expect(frames).toBeLessThan(120);
     expect(walker.facing).toBeCloseTo(2, 1);

@@ -3,13 +3,13 @@
 **State (25 December 2026): the receptionist exists, stands in the academy and walks through it.** She is a fictional woman of about 28 with black hair and
 a dark blue suit. No photo of a real person was used. Sections 1 to 6 are the requirements; this part describes what was built.
 
-| What              | Where                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| Build script      | `blender/scripts/build_receptionist.py`: body, clothes, rig, shape keys, ten state clips, turning and stairs |
-| Raw files         | `blender/exports/characters/receptionist_{desktop,mobile}.glb`                                               |
-| Files for the web | `blender/exports/web/{desktop,mobile}/receptionist.glb`, made by `scripts/optimize-character.mjs`            |
-| Contract          | `packages/scene-config/src/character.ts`                                                                     |
-| Playback          | `apps/web/src/three/receptionist`, mouth shapes in `apps/web/src/features/receptionist/voice/mouth-shape.ts` |
+| What              | Where                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Build script      | `blender/scripts/build_receptionist.py` (body, clothes, rig, shape keys), `receptionist_motion.py` (all movements) |
+| Raw files         | `blender/exports/characters/receptionist_{desktop,mobile}.glb`                                                     |
+| Files for the web | `blender/exports/web/{desktop,mobile}/receptionist.glb`, made by `scripts/optimize-character.mjs`                  |
+| Contract          | `packages/scene-config/src/character.ts`                                                                           |
+| Playback          | `apps/web/src/three/receptionist`, mouth shapes in `apps/web/src/features/receptionist/voice/mouth-shape.ts`       |
 
 ### Sources and licence
 
@@ -30,7 +30,7 @@ free) and five [asset packs](https://static.makehumancommunity.org/assets/assetp
 |            | Desktop     | Mobile       | Limit           |
 | ---------- | ----------- | ------------ | --------------- |
 | Triangles  | 47,810      | under 20,000 | 50,000 / 20,000 |
-| File       | 1,450,056 B | 1,095,100 B  | about 1.5 MB    |
+| File       | 1,071,152 B | 716,228 B    | about 1.5 MB    |
 | Shape keys | 16          | 16           | 32              |
 
 A visitor on a slow or metered connection gets the mobile file. If the file cannot be loaded, the conversation works without a figure.
@@ -43,8 +43,42 @@ frequencies chooses between four shapes (open, wide, round, hiss). This looks li
 ### Known limits of the model
 
 - Hair and clothes move with the body only; there is no cloth or hair simulation. The figure is stylised, not photorealistic.
-- `walking`, `ACT_turning`, `ACT_climbing` and `ACT_descending` move on the spot; the web app moves the figure and plays them by the distance
-  covered ([PHASE_05_GUIDED_TOUR](PHASE_05_GUIDED_TOUR.md)). The arms do not touch the handrail.
+- The step clips move on the spot; the web app moves the figure and sets them to the distance covered. The arms do not touch the handrail.
+- The stairs follow the geometry of the treads. Measured joint angles of people on stairs could not be read (the papers were not freely
+  accessible), so climbing and descending are **not** checked against such data, unlike walking on the level.
+
+### Motion
+
+Rebuilt on 25 December 2026, after a visitor's recording showed the figure trembling.
+
+**Cause of the trembling.** Blender had exported splines (values and tangents). The Meshopt filter of the web file treats every
+quaternion as a rotation and makes it one unit long, tangents too. Between two keys every bone was thrown aside, 15 times a second:
+about 20 mm for the head while she stood still. The raw file was fine, and only the raw file had been tested. Now all keys are linear at
+30 per second, `optimize-character.mjs` refuses splines, and `figure-motion.test.ts` measures the finished web file.
+
+**What the walk is based on.**
+
+| Source                                                                                                                    | Used for                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [Moissenet et al. 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6606631), Scientific Reports                             | Angles of hip, knee and ankle over the cycle for her speed, age and build                                  |
+| [Mirelman et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4549059), PLoS One                                        | Swing of the arms, turn of the trunk                                                                       |
+| [Walk cycle of a young woman, slow motion with grid](https://www.youtube.com/watch?v=G8Veye-N0A4), watched frame by frame | Hips rise and sink by about 4 cm, sway by 2.5 to 3 cm, still head, feet on one line, roll from heel to toe |
+| [Hand gestures in public speaking](https://www.youtube.com/watch?v=4ffl4T5FYcY), watched frame by frame                   | A gesture opens in about 0.5 s, is held for about 2 s with small beats, closes in 0.5 s, then a rest       |
+
+Two gaits come from this: `walking` (1.15 m/s, 1.08 s per cycle) and `ACT_strolling` (0.55 m/s, 1.42 s). They differ from the published
+angles by 4 to 6 degrees (hip 3.9, knee 5.9, ankle 4.5 at 1.15 m/s); the authors give 2.5 to 6.3 degrees for their own model. Numbers
+read from the videos are estimates from pixels.
+
+**What the web app adds** (`three/receptionist`):
+
+- `character-animator.ts` mixes both gaits by speed, follows the distance covered, and fades softly between gestures. She looks where she
+  goes, glances back at the visitor now and then, and turns chest, neck and head together.
+- `foot-planter.ts` holds a standing shoe in its place and bends the leg to reach it, in curves, at the start and at the stop. Turning on
+  the spot is done with small steps. The hips lag a little behind changes of speed.
+- `guide-walker.ts` sets off and stops within about two steps, slows down in sharp curves and before stairs.
+
+**Measured** on the whole tour with the web file (`figure-motion.test.ts`, change of the way per frame at 60 frames per second): head at most
+3 mm, a carrying foot slides by 0 mm per second in the median and stays below 50 in nine of ten frames.
 
 ## 1. Requirements
 
@@ -75,18 +109,18 @@ frequencies chooses between four shapes (open, wide, round, hiss). This looks li
 
 Action names: `ACT_<id>` where `<id>` ∈ `CHARACTER_ANIMATION_IDS` (`@itla/shared-types`). The AI can request only these.
 
-| Id           | Loop | Length (target) | Notes                                                             |
-| ------------ | ---- | --------------- | ----------------------------------------------------------------- |
-| `idle`       | yes  | 6–10 s          | subtle breathing, weight shift; base layer                        |
-| `greeting`   | no   | 2–3 s           | wave / welcoming gesture, returns to idle pose                    |
-| `talking`    | yes  | 4–8 s           | upper-body gestures; face driven by visemes separately            |
-| `listening`  | yes  | 4–6 s           | attentive, slight nods                                            |
-| `thinking`   | yes  | 3–5 s           | used while waiting for LLM response                               |
-| `walking`    | yes  | 1 cycle         | in-place (root motion stripped); NavigationManager moves the root |
-| `pointing`   | no   | 2 s             | points forward-right; runtime IK/aim aligns to target (Phase 04)  |
-| `goodbye`    | no   | 2–3 s           | farewell gesture                                                  |
-| `waving`     | no   | 2 s             | wave without words                                                |
-| `explaining` | yes  | 4–8 s           | open hands, calmer than `talking`                                 |
+| Id           | Loop | Length (target) | Notes                                                            |
+| ------------ | ---- | --------------- | ---------------------------------------------------------------- |
+| `idle`       | yes  | 6–10 s          | subtle breathing, weight shift; base layer                       |
+| `greeting`   | no   | 2–3 s           | wave / welcoming gesture, returns to idle pose                   |
+| `talking`    | yes  | 4–8 s           | upper-body gestures; face driven by visemes separately           |
+| `listening`  | yes  | 4–6 s           | attentive, slight nods                                           |
+| `thinking`   | yes  | 3–5 s           | used while waiting for LLM response                              |
+| `walking`    | yes  | 1 cycle         | in-place (root motion stripped); `GuideWalker` moves the root    |
+| `pointing`   | no   | 2 s             | points forward-right; runtime IK/aim aligns to target (Phase 04) |
+| `goodbye`    | no   | 2–3 s           | farewell gesture                                                 |
+| `waving`     | no   | 2 s             | wave without words                                               |
+| `explaining` | yes  | 4–8 s           | open hands, calmer than `talking`                                |
 
 Only `idle` is required. A missing clip is replaced by a similar one (`CLIP_FALLBACK`).
 
