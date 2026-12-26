@@ -26,6 +26,9 @@ Google (10), OpenAI (11), kitchen (12). Reception, HR, room 8 and OpenAI were no
 - **Guide:** `three/guide/guide-walker.ts` moves her along the way with soft starts and stops, slower in sharp curves and before stairs. The
   steps follow the distance she really covered, and `foot-planter.ts` holds each standing shoe in its place, so her feet do not slide. How
   the movements were made: [BLENDER_CHARACTER_PIPELINE](BLENDER_CHARACTER_PIPELINE.md), "Motion".
+- **Called from outdoors:** if she is upstairs and the visitor is outdoors, she begins her way on the upper flight of the stairs, behind the
+  wall that hides it (`three/guide/shortcut.ts`). The visitor sees her come down; she says hello
+  as soon as she is on the porch.
 - **Visitor:** `three/guide/following.ts`. The guide goes first; the visitor keeps 1.1 m behind her and waits only where she can get
   past. `three/guide/passing.ts` lets each step around the other.
 - **No way:** `reportNoWay` stops the tour and shows a card. The visitor can choose to be taken there directly; nobody decides that

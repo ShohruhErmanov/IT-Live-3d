@@ -20,6 +20,7 @@ import { visitor } from '../navigation/visitor';
 import { guideLead } from './following';
 import { guide } from './guide';
 import { GuideWalker } from './guide-walker';
+import { isWithinHearing, unseenStart } from './shortcut';
 
 type Point = readonly [number, number, number];
 const toPosition = ([x, y, z]: Point): WalkPosition => ({ x, y, z });
@@ -109,7 +110,11 @@ export function GuideDriver({ active }: { active: boolean }) {
         guide.extra = (visitorsWay(target) ?? 0) - (visitorsWay(entry) ?? 0);
         // Only when the visitor has chosen to skip the way; otherwise she walks or says that she cannot.
         if (travel.style === 'cut') walker.place(target, s.facing);
-        else if (!walker.goTo(target)) store.reportNoWay();
+        else {
+          const start = unseenStart(walker.position, target, visitor.sceneId);
+          if (start) walker.place(start.at, start.facing);
+          if (!walker.goTo(target)) store.reportNoWay();
+        }
       } else if (tour.status === 'paused' && s.task !== 'waiting') {
         s.task = 'waiting';
         if (!tour.guideThere) walker.halt();
@@ -175,7 +180,12 @@ export function GuideDriver({ active }: { active: boolean }) {
       comesBy: walker.comesBy,
       showing: isPointing ? s.pointAt : null,
     });
-    if (tour?.status === 'moving' && s.task === travel.id && walker.remaining === 0) store.guideArrived();
+    if (
+      tour?.status === 'moving' &&
+      s.task === travel.id &&
+      isWithinHearing(tourRoom(tour), walker.remaining)
+    )
+      store.guideArrived();
     if (walker.remaining > 0 || walker.status === 'turning' || isPointing || (!tour && s.task !== 'home')) {
       frame.invalidate();
     }
