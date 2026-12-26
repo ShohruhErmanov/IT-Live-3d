@@ -1,0 +1,19 @@
+# Only what the image for Render needs (infrastructure/render/Dockerfile). Everything else stays out, above all .env files,
+# the reference photos and local caches.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps
+!packages
+!blender/exports/web
+!infrastructure/render
+
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/.cache
+**/.vite
+**/*.tsbuildinfo
+apps/api/src/generated

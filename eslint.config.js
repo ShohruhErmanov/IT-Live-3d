@@ -62,7 +62,7 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ['scripts/**/*.mjs', '*.js', '**/*.config.ts'],
+    files: ['scripts/**/*.mjs', 'infrastructure/**/*.mjs', '*.js', '**/*.config.ts'],
     languageOptions: { globals: globals.node },
     rules: { 'no-console': 'off' },
   },

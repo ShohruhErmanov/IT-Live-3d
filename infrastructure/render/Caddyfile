@@ -1,0 +1,56 @@
+# Serves the website and passes /api on to the API, so that both have one address. Render ends HTTPS in front of it.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:{$PORT} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+		# blob: textures inside the GLB files and recorded or spoken sound; wasm: the decoder of the 3D models.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# The staff API is not on the internet: there is no second factor for its login yet.
+	@staff path /api/v1/admin /api/v1/admin/*
+	handle @staff {
+		respond 404
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:4000 {
+			# The address of the visitor for the rate limits, as Cloudflare in front of Render reports it. What a visitor
+			# writes into X-Forwarded-For is not believed.
+			header_up X-Forwarded-For {header.CF-Connecting-IP}
+		}
+	}
+
+	# These names contain a hash or a version, so a file never changes under its name.
+	@versioned path /assets/* /academy-assets/*
+	handle @versioned {
+		root * /srv/web
+		@glb path *.glb
+		header @glb Content-Type model/gltf-binary
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	# Every other address is a page of the app.
+	handle {
+		root * /srv/web
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+
+	# A missing file must not be remembered for a year.
+	handle_errors {
+		header Cache-Control no-store
+		respond "{err.status_code}" {err.status_code}
+	}
+}

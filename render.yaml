@@ -1,0 +1,34 @@
+# Trial installation on the free plan of Render (docs/DEPLOYMENT_RENDER.md). Render reads this file from the root.
+# Nothing here is secret and nothing here costs money: both plans are "free".
+services:
+  - type: web
+    name: it-live-academy-3d
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: master
+    dockerfilePath: ./infrastructure/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    # A push that only changes these files does not use up build minutes.
+    buildFilter:
+      ignoredPaths:
+        - docs/**
+        - '**/*.md'
+        - blender/renders/**
+        - blender/scripts/**
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: itla-db
+          property: connectionString
+      # Keys (voice, language model, Telegram) are added by hand in the dashboard, never here.
+
+databases:
+  - name: itla-db
+    plan: free
+    region: frankfurt
+    # The version the project is developed with.
+    postgresMajorVersion: '18'
+    # Reachable from the service only, not from the internet.
+    ipAllowList: []
