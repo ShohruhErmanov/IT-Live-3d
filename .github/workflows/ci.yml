@@ -21,6 +21,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma generate
         working-directory: apps/api
+      - run: pnpm build:packages
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
